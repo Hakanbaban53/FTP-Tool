@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Windows;
-using System.Windows.Threading;
 
 namespace FTP_Tool
 {
@@ -17,6 +16,10 @@ namespace FTP_Tool
         private ToolStripMenuItem? _trayStartItem;
         private ToolStripMenuItem? _trayStopItem;
 
+        // Hold the extracted Icon so we can dispose it on shutdown.
+        private System.Drawing.Icon? _extractedIcon;
+        private System.Windows.Forms.ContextMenuStrip? _trayContextMenu;
+
         private void InitializeTray()
         {
             try
@@ -24,13 +27,22 @@ namespace FTP_Tool
                 _trayIcon = new NotifyIcon();
                 try
                 {
-                    _trayIcon.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Process.GetCurrentProcess().MainModule?.FileName ?? "");
+                    // Use `using` for the Process — Process implements IDisposable
+                    // and the previous code leaked it on every call.
+                    using var proc = Process.GetCurrentProcess();
+                    var exePath = proc.MainModule?.FileName ?? string.Empty;
+                    if (!string.IsNullOrEmpty(exePath))
+                    {
+                        _extractedIcon = System.Drawing.Icon.ExtractAssociatedIcon(exePath);
+                        _trayIcon.Icon = _extractedIcon;
+                    }
                 }
-                catch { }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"InitializeTray: icon extraction failed: {ex.Message}"); }
+
                 _trayIcon.Visible = false;
                 _trayIcon.DoubleClick += (s, e) => ShowFromTray();
 
-                var cm = new System.Windows.Forms.ContextMenuStrip();
+                _trayContextMenu = new System.Windows.Forms.ContextMenuStrip();
 
                 // Info group (disabled headers)
                 _trayStatusItem = new ToolStripMenuItem("Status: -") { Enabled = false };
@@ -41,17 +53,17 @@ namespace FTP_Tool
                 _trayLastCheckItem = new ToolStripMenuItem("Last: -") { Enabled = false };
                 _trayLastAlertItem = new ToolStripMenuItem("Last alert: -") { Enabled = false };
 
-                cm.Items.Add(_trayStatusItem);
-                cm.Items.Add(_trayHostItem);
-                cm.Items.Add(_trayProcessedItem);
-                cm.Items.Add(_trayRemoteItem);
-                cm.Items.Add(_trayErrorsItem);
-                cm.Items.Add(_trayLastCheckItem);
-                cm.Items.Add(_trayLastAlertItem);
+                _trayContextMenu.Items.Add(_trayStatusItem);
+                _trayContextMenu.Items.Add(_trayHostItem);
+                _trayContextMenu.Items.Add(_trayProcessedItem);
+                _trayContextMenu.Items.Add(_trayRemoteItem);
+                _trayContextMenu.Items.Add(_trayErrorsItem);
+                _trayContextMenu.Items.Add(_trayLastCheckItem);
+                _trayContextMenu.Items.Add(_trayLastAlertItem);
 
-                cm.Items.Add(new ToolStripSeparator());
+                _trayContextMenu.Items.Add(new ToolStripSeparator());
 
-                var showItem = cm.Items.Add("Show");
+                var showItem = _trayContextMenu.Items.Add("Show");
                 showItem.ToolTipText = "Restore the application window from the tray";
                 showItem.Click += (s, e) => ShowFromTray();
 
@@ -60,91 +72,107 @@ namespace FTP_Tool
                     ToolTipText = "Begin monitoring immediately"
                 };
                 _trayStartItem.Click += (s, e) => Dispatcher.Invoke(() => BtnStart_Click(this, new RoutedEventArgs()));
-                cm.Items.Add(_trayStartItem);
+                _trayContextMenu.Items.Add(_trayStartItem);
 
                 _trayStopItem = new ToolStripMenuItem("Stop Monitoring")
                 {
                     ToolTipText = "Stop monitoring"
                 };
                 _trayStopItem.Click += (s, e) => Dispatcher.Invoke(() => BtnStop_Click(this, new RoutedEventArgs()));
-                cm.Items.Add(_trayStopItem);
+                _trayContextMenu.Items.Add(_trayStopItem);
 
-                cm.Items.Add(new ToolStripSeparator());
-                var exitItem = cm.Items.Add("Exit");
+                _trayContextMenu.Items.Add(new ToolStripSeparator());
+                var exitItem = _trayContextMenu.Items.Add("Exit");
                 exitItem.ToolTipText = "Exit the application";
-                // Instead of calling Shutdown directly (which triggers Window_Closing and may hide to tray),
-                // set a flag to allow a real exit and then close the main window.
                 exitItem.Click += (s, e) => Dispatcher.Invoke(() =>
                 {
                     try
                     {
                         _suppressHideOnClose = true;
-                        // ensure tray icon removed before closing to avoid extra balloon
                         if (_trayIcon != null) { _trayIcon.Visible = false; }
                         this.Close();
                     }
-                    catch
+                    catch (Exception ex)
                     {
+                        System.Diagnostics.Trace.TraceWarning($"Tray exit click failed: {ex.Message}");
                         try { System.Windows.Application.Current.Shutdown(); } catch { }
                     }
                 });
-                _trayIcon.ContextMenuStrip = cm;
+                _trayIcon.ContextMenuStrip = _trayContextMenu;
 
-                // tooltip shown on hover
                 _trayIcon.Text = "FTP Monitor";
 
-                // initial update of enabled state
                 UpdateTray();
             }
-            catch { }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"InitializeTray failed: {ex.Message}"); }
         }
 
-        // Call to refresh tray menu contents from UI code
+        /// <summary>
+        /// Disposes the tray icon, its context menu, and the extracted Icon handle.
+        /// Called from <see cref="WindowLifecycle.MainWindow_ClosingAsync"/>. The
+        /// previous code only disposed the NotifyIcon, leaking the ContextMenuStrip
+        /// and the Icon GDI handles.
+        /// </summary>
+        private void DisposeTray()
+        {
+            try
+            {
+                if (_trayIcon != null)
+                {
+                    _trayIcon.Visible = false;
+                    _trayIcon.Dispose();
+                    _trayIcon = null;
+                }
+                _trayContextMenu?.Dispose();
+                _trayContextMenu = null;
+                _extractedIcon?.Dispose();
+                _extractedIcon = null;
+            }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"DisposeTray failed: {ex.Message}"); }
+        }
+
+        // Call to refresh tray menu contents from UI code.
+        // Uses BeginInvoke (instead of Invoke) so a background thread calling this
+        // during shutdown cannot deadlock against a UI thread blocked on the
+        // background thread.
         public void UpdateTray()
         {
             try
             {
-                Dispatcher.Invoke(() =>
+                Dispatcher.BeginInvoke(() =>
                 {
                     if (_trayIcon == null || _trayIcon.ContextMenuStrip == null) return;
 
-                    // status
                     var isMonitoring = (_cts != null && !_cts.IsCancellationRequested);
                     if (_trayStatusItem != null) _trayStatusItem.Text = isMonitoring ? "Status: Monitoring" : "Status: Idle";
 
-                    // host
                     if (_trayHostItem != null)
                     {
                         var host = string.IsNullOrWhiteSpace(txtHost?.Text) ? "-" : txtHost.Text.Trim();
                         _trayHostItem.Text = $"Host: {host}";
                     }
 
-                    // processed / downloaded
                     if (_trayProcessedItem != null) _trayProcessedItem.Text = $"Processed: {_totalFilesMonitored} files";
                     if (_trayRemoteItem != null) _trayRemoteItem.Text = $"Remote: {_currentFilesInRemote} files";
                     if (_trayErrorsItem != null) _trayErrorsItem.Text = $"Errors: {_errorCount}";
 
                     if (_trayLastCheckItem != null)
                     {
-                        if (_lastSuccessfulCheck != DateTime.MinValue)
-                            _trayLastCheckItem.Text = $"Last: {_lastSuccessfulCheck:yyyy-MM-dd HH:mm:ss}";
-                        else
-                            _trayLastCheckItem.Text = "Last: Never";
+                        _trayLastCheckItem.Text = _lastSuccessfulCheck != DateTime.MinValue
+                            ? $"Last: {_lastSuccessfulCheck:yyyy-MM-dd HH:mm:ss}"
+                            : "Last: Never";
                     }
 
                     if (_trayLastAlertItem != null)
                     {
-                        if (_lastAlertSent != DateTime.MinValue)
-                            _trayLastAlertItem.Text = $"Last alert: {_lastAlertSent:yyyy-MM-dd HH:mm:ss}";
-                        else
-                            _trayLastAlertItem.Text = "Last alert: -";
+                        _trayLastAlertItem.Text = _lastAlertSent != DateTime.MinValue
+                            ? $"Last alert: {_lastAlertSent:yyyy-MM-dd HH:mm:ss}"
+                            : "Last alert: -";
                     }
 
-                    // enable/disable start/stop based on monitoring state
                     if (_trayStartItem != null) _trayStartItem.Enabled = !isMonitoring;
                     if (_trayStopItem != null) _trayStopItem.Enabled = isMonitoring;
 
-                    // update tooltip to include summary
                     try
                     {
                         var tooltip = isMonitoring ? "FTP Monitor - Monitoring" : "FTP Monitor - Idle";
@@ -152,14 +180,19 @@ namespace FTP_Tool
                         tooltip += $" | Processed: {_totalFilesMonitored}";
                         tooltip += $" | Errors: {_errorCount}";
 
-                        // NotifyIcon.Text limited to 63 chars on Windows; truncate if too long
-                        if (tooltip.Length > 60) tooltip = tooltip[..60];
+                        // NotifyIcon.Text is limited to 63 characters on Windows.
+                        // Truncate on a character boundary.
+                        const int MaxTooltip = 63;
+                        if (tooltip.Length > MaxTooltip)
+                        {
+                            tooltip = tooltip.Substring(0, MaxTooltip);
+                        }
                         _trayIcon.Text = tooltip;
                     }
-                    catch { }
+                    catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"UpdateTray: tooltip update failed: {ex.Message}"); }
                 });
             }
-            catch { }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"UpdateTray failed: {ex.Message}"); }
         }
 
         private void HideToTray()
@@ -174,14 +207,15 @@ namespace FTP_Tool
                         _trayIcon.Visible = true;
                         _trayIcon.BalloonTipTitle = "FTP Monitor";
                         _trayIcon.BalloonTipText = "Application minimized to tray.";
+                        // The timeout parameter is ignored by modern Windows; pass a
+                        // small value for legacy compatibility.
                         _trayIcon.ShowBalloonTip(1000);
                         _trayIcon.Text = "FTP Monitor - Running in tray (double-click to open)";
-                        // refresh values when hidden
                         UpdateTray();
                     }
                 });
             }
-            catch { }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"HideToTray failed: {ex.Message}"); }
         }
 
         private void ShowFromTray()
@@ -196,7 +230,7 @@ namespace FTP_Tool
                     if (_trayIcon != null) _trayIcon.Visible = false;
                 });
             }
-            catch { }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"ShowFromTray failed: {ex.Message}"); }
         }
     }
 }

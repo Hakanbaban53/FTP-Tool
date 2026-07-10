@@ -1,7 +1,8 @@
-﻿<Application x:Class="FTP_Tool.App"
+<Application x:Class="FTP_Tool.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:FTP_Tool">
+             xmlns:local="clr-namespace:FTP_Tool"
+             ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>

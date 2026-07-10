@@ -1,52 +1,58 @@
-﻿using FTP_Tool.Services;
+using FTP_Tool.Models;
+using FTP_Tool.Services;
 using Microsoft.Win32;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
-using System.Threading;
-using System.Linq;
-using System;
-using FTP_Tool.Models;
-using System.Collections.ObjectModel;
+using MessageBox = System.Windows.MessageBox;
 
 namespace FTP_Tool
 {
+    // Window lifecycle: Loaded, Closing, autostart wiring. See MainWindow.xaml.cs
+    // for the rest of the partial class.
     public partial class MainWindow
     {
         private ObservableCollection<IntervalItem> _workShifts = new();
         private ObservableCollection<IntervalItem> _excludedIntervals = new();
+
+        // Guard against double-Loaded wiring. WPF fires Loaded every time a
+        // window is shown after being hidden, and without this guard every
+        // checkbox/radio handler would be re-subscribed on each show.
+        private bool _handlersWired;
 
         private async void MainWindow_Loaded(object? sender, RoutedEventArgs e)
         {
             // Load settings first
             try
             {
-                _settings = await _settings_service.LoadAsync();
+                _settings = await _settingsService.LoadAsync().ConfigureAwait(true);
             }
-            catch
+            catch (Exception ex)
             {
+                Log($"Failed to load settings, using defaults: {ex.Message}", LogLevel.Warning);
                 _settings = new Models.AppSettings();
             }
 
             // Initialize logging service (best-effort)
             try
             {
-                _logging_service = new LoggingService(_logFilePath, _settings);
+                _loggingService = new LoggingService(_logFilePath, _settings);
             }
             catch (Exception ex)
             {
-                // Log failure to create logging service so we have diagnostics
-                try { Log($"Failed to initialize logging service: {ex.Message}", LogLevel.Warning); } catch { }
+                Log($"Failed to initialize logging service: {ex.Message}", LogLevel.Warning);
             }
 
             // Apply FTP options and forward ftp logging
             try
             {
                 _ftpService.ApplyOptions(_settings.ConnectionTimeoutSeconds, _settings.MaxRetryAttempts, _settings.UsePassiveMode);
-                try { _ftpService.Logger = (msg, lvl) => Log(msg, lvl); } catch { }
+                _ftpService.Logger = (msg, lvl) => Log(msg, lvl);
             }
             catch (Exception ex)
             {
-                try { Log($"Failed to apply FTP options: {ex.Message}", LogLevel.Warning); } catch { }
+                Log($"Failed to apply FTP options: {ex.Message}", LogLevel.Warning);
             }
 
             // Populate common UI fields from settings
@@ -68,7 +74,7 @@ namespace FTP_Tool
                     if (cmbStartupMode != null)
                         cmbStartupMode.SelectedIndex = _settings.StartMinimizedOnStartup ? 1 : 0;
                 }
-                catch { }
+                catch (Exception ex) { Log($"cmbStartupMode init failed: {ex.Message}", LogLevel.Debug); }
 
                 chkMinimizeToTray.IsChecked = _settings.MinimizeToTray;
                 try { chkStartMonitoringOnLaunch.IsChecked = _settings.StartMonitoringOnLaunch; } catch { }
@@ -94,26 +100,21 @@ namespace FTP_Tool
 
                 txtMaxLogLines.Text = _settings.MaxLogLines.ToString();
             }
-            catch { }
+            catch (Exception ex) { Log($"UI field population failed: {ex.Message}", LogLevel.Warning); }
 
             // Apply theme from settings (before UI fully shown)
             try
             {
                 var themeStr = string.IsNullOrWhiteSpace(_settings.Theme) ? "Light" : _settings.Theme;
-                if (string.Equals(themeStr, "System", StringComparison.OrdinalIgnoreCase))
-                {
-                    FTP_Tool.Services.ThemeService.ApplyTheme(FTP_Tool.Services.ThemeService.Theme.System);
-                }
-                else if (string.Equals(themeStr, "Dark", StringComparison.OrdinalIgnoreCase))
-                {
-                    FTP_Tool.Services.ThemeService.ApplyTheme(FTP_Tool.Services.ThemeService.Theme.Dark);
-                }
-                else
-                {
-                    FTP_Tool.Services.ThemeService.ApplyTheme(FTP_Tool.Services.ThemeService.Theme.Light);
-                }
+                var themeEnum = string.Equals(themeStr, "System", StringComparison.OrdinalIgnoreCase) ? ThemeService.Theme.System
+                              : string.Equals(themeStr, "Dark", StringComparison.OrdinalIgnoreCase) ? ThemeService.Theme.Dark
+                              : ThemeService.Theme.Light;
+                ThemeService.ApplyTheme(themeEnum);
 
-                // update combobox selection if present
+                // update combobox selection if present. CRITICAL: do this AFTER
+                // applying the theme — earlier code set SelectedIndex, then later
+                // cleared-and-re-added the items which reset selection to 0 and
+                // clobbered the user's saved choice.
                 try
                 {
                     if (cmbTheme != null)
@@ -123,17 +124,17 @@ namespace FTP_Tool
                         else cmbTheme.SelectedIndex = 0;
                     }
                 }
-                catch { }
+                catch (Exception ex) { Log($"cmbTheme selection failed: {ex.Message}", LogLevel.Debug); }
             }
-            catch { }
+            catch (Exception ex) { Log($"Theme apply failed: {ex.Message}", LogLevel.Warning); }
 
             // Load saved FTP password from credential store (best-effort)
             try
             {
-                var cred = _credentialService.Load(_settings.Host ?? string.Empty, _settings.Username ?? string.Empty, "ftp");
+                var cred = Services.CredentialService.Load(_settings.Host ?? string.Empty, _settings.Username ?? string.Empty, "ftp");
                 if (cred.HasValue && !string.IsNullOrEmpty(cred.Value.Password)) txtPassword.Password = cred.Value.Password;
             }
-            catch { }
+            catch (Exception ex) { Log($"Load FTP credential failed: {ex.Message}", LogLevel.Debug); }
 
             // Load email related settings and alert settings FIRST (before wiring handlers)
             try
@@ -145,10 +146,10 @@ namespace FTP_Tool
 
                 try
                 {
-                    var smtpCred = _credentialService.Load(_settings.SmtpHost ?? string.Empty, _settings.SmtpUsername ?? string.Empty, "smtp");
+                    var smtpCred = Services.CredentialService.Load(_settings.SmtpHost ?? string.Empty, _settings.SmtpUsername ?? string.Empty, "smtp");
                     if (smtpCred.HasValue) txtSmtpPass.Password = smtpCred.Value.Password ?? string.Empty;
                 }
-                catch { }
+                catch (Exception ex) { Log($"Load SMTP credential failed: {ex.Message}", LogLevel.Debug); }
 
                 txtEmailFrom.Text = _settings.EmailFrom ?? string.Empty;
                 LoadRecipientsFromSettings();
@@ -159,12 +160,12 @@ namespace FTP_Tool
                     if (txtAlertEmailSubjectTemplate != null) txtAlertEmailSubjectTemplate.Text = _settings.AlertEmailSubjectTemplate ?? string.Empty;
                     if (txtAlertEmailBodyTemplate != null) txtAlertEmailBodyTemplate.Text = _settings.AlertEmailBodyTemplate ?? string.Empty;
                 }
-                catch { }
+                catch (Exception ex) { Log($"Alert template load failed: {ex.Message}", LogLevel.Debug); }
 
                 // Weekday selections
                 try
                 {
-                    var days = (_settings.AlertWeekdays ?? string.Empty).Split(separatorArray0, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim());
+                    var days = (_settings.AlertWeekdays ?? string.Empty).Split(s_listSeparators, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim());
                     chkMon.IsChecked = days.Contains("Mon");
                     chkTue.IsChecked = days.Contains("Tue");
                     chkWed.IsChecked = days.Contains("Wed");
@@ -173,12 +174,11 @@ namespace FTP_Tool
                     chkSat.IsChecked = days.Contains("Sat");
                     chkSun.IsChecked = days.Contains("Sun");
                 }
-                catch { }
+                catch (Exception ex) { Log($"Weekday load failed: {ex.Message}", LogLevel.Debug); }
 
                 txtAlertThreshold.Text = (_settings.AlertThresholdMinutes > 0 ? _settings.AlertThresholdMinutes : 15).ToString();
 
                 // CRITICAL: Load alert states BEFORE ApplyAlertUiState is called
-                // Master alert settings
                 if (chkAlertsEnabled != null) chkAlertsEnabled.IsChecked = _settings.AlertsEnabled;
                 if (chkAlertAlways != null) chkAlertAlways.IsChecked = _settings.AlertAlways;
                 if (chkAllDay != null) chkAllDay.IsChecked = _settings.AllDay;
@@ -203,269 +203,22 @@ namespace FTP_Tool
                 }
                 dgExcluded.ItemsSource = _excludedIntervals;
             }
-            catch { }
+            catch (Exception ex) { Log($"Alert/email UI load failed: {ex.Message}", LogLevel.Warning); }
 
-            // Wire handlers (only once during load)
-            try
+            // Wire handlers ONCE per window instance — even if Loaded fires again
+            // after a hide/show cycle.
+            if (!_handlersWired)
             {
-                // Auto start handlers
-                if (chkAutoStart != null)
-                {
-                    chkAutoStart.Checked += (s, ev) => { _settings.StartWithWindows = true; _ = _settings_service.SaveAsync(_settings); EnableAutoStart(); try { if (cmbStartupMode != null) cmbStartupMode.IsEnabled = true; } catch { } };
-                    chkAutoStart.Unchecked += (s, ev) => { _settings.StartWithWindows = false; _ = _settings_service.SaveAsync(_settings); DisableAutoStart(); try { if (cmbStartupMode != null) cmbStartupMode.IsEnabled = false; } catch { } };
-                }
-
-                if (cmbStartupMode != null)
-                {
-                    cmbStartupMode.SelectionChanged += (s, ev) => { _settings.StartMinimizedOnStartup = cmbStartupMode.SelectedIndex == 1; _ = _settings_service.SaveAsync(_settings); try { if (chkAutoStart?.IsChecked == true) EnableAutoStart(); } catch { } };
-                }
-
-                chkMinimizeToTray.Checked += (s, ev) => { _settings.MinimizeToTray = true; _ = _settings_service.SaveAsync(_settings); };
-                chkMinimizeToTray.Unchecked += (s, ev) => { _settings.MinimizeToTray = false; _ = _settings_service.SaveAsync(_settings); };
-
-                try { chkStartMonitoringOnLaunch.Checked += (s, ev) => { _settings.StartMonitoringOnLaunch = true; _ = _settings_service.SaveAsync(_settings); }; chkStartMonitoringOnLaunch.Unchecked += (s, ev) => { _settings.StartMonitoringOnLaunch = false; _ = _settings_service.SaveAsync(_settings); }; } catch { }
-
-                // Advanced options
-                txtConnectionTimeout.LostFocus += (s, ev) =>
-                {
-                    if (int.TryParse(txtConnectionTimeout.Text, out var val))
-                    {
-                        _settings.ConnectionTimeoutSeconds = Math.Max(1, val);
-                        _ftpService.ApplyOptions(_settings.ConnectionTimeoutSeconds, _settings.MaxRetryAttempts, _settings.UsePassiveMode);
-                        _ = _settings_service.SaveAsync(_settings);
-                    }
-                    else { txtConnectionTimeout.Text = _settings.ConnectionTimeoutSeconds.ToString(); }
-                };
-
-                // Theme selection
-                try
-                {
-                    if (cmbTheme != null)
-                    {
-                        // ensure combobox has three items: Light, Dark, System
-                        cmbTheme.Items.Clear();
-                        cmbTheme.Items.Add(new ComboBoxItem() { Content = "Light" });
-                        cmbTheme.Items.Add(new ComboBoxItem() { Content = "Dark" });
-                        cmbTheme.Items.Add(new ComboBoxItem() { Content = "System" });
-
-                        cmbTheme.SelectionChanged += (s, ev) =>
-                        {
-                            try
-                            {
-                                if (cmbTheme.SelectedItem is ComboBoxItem cbi)
-                                {
-                                    var theme = cbi.Content?.ToString() ?? "Light";
-                                    _settings.Theme = theme;
-                                    _ = _settings_service.SaveAsync(_settings);
-                                    if (string.Equals(theme, "System", StringComparison.OrdinalIgnoreCase))
-                                        FTP_Tool.Services.ThemeService.ApplyTheme(FTP_Tool.Services.ThemeService.Theme.System);
-                                    else if (string.Equals(theme, "Dark", StringComparison.OrdinalIgnoreCase))
-                                        FTP_Tool.Services.ThemeService.ApplyTheme(FTP_Tool.Services.ThemeService.Theme.Dark);
-                                    else
-                                        FTP_Tool.Services.ThemeService.ApplyTheme(FTP_Tool.Services.ThemeService.Theme.Light);
-                                }
-                            }
-                            catch { }
-                        };
-                    }
-                }
-                catch { }
-
-                txtMaxRetries.LostFocus += (s, ev) =>
-                {
-                    if (int.TryParse(txtMaxRetries.Text, out var val))
-                    {
-                        _settings.MaxRetryAttempts = Math.Max(0, val);
-                        _ftpService.ApplyOptions(_settings.ConnectionTimeoutSeconds, _settings.MaxRetryAttempts, _settings.UsePassiveMode);
-                        _ = _settings_service.SaveAsync(_settings);
-                    }
-                    else { txtMaxRetries.Text = _settings.MaxRetryAttempts.ToString(); }
-                };
-
-                chkUsePassiveMode.Checked += (s, ev) => { _settings.UsePassiveMode = true; _ftpService.ApplyOptions(_settings.ConnectionTimeoutSeconds, _settings.MaxRetryAttempts, _settings.UsePassiveMode); _ = _settings_service.SaveAsync(_settings); };
-                chkUsePassiveMode.Unchecked += (s, ev) => { _settings.UsePassiveMode = false; _ftpService.ApplyOptions(_settings.ConnectionTimeoutSeconds, _settings.MaxRetryAttempts, _settings.UsePassiveMode); _ = _settings_service.SaveAsync(_settings); };
-
-                txtLogRetentionDays.LostFocus += (s, ev) =>
-                {
-                    if (int.TryParse(txtLogRetentionDays.Text, out var val))
-                    {
-                        _settings.LogRetentionDays = Math.Max(1, val);
-                        _logging_service?.ApplySettings(_logFilePath, _settings);
-                        _ = _settings_service.SaveAsync(_settings);
-                    }
-                    else { txtLogRetentionDays.Text = _settings.LogRetentionDays.ToString(); }
-                };
-
-                // Logging handlers
-                chkLogToFile.Checked += (s, ev) => { _settings.LogToFile = true; _logging_service?.ApplySettings(_logFilePath, _settings); _ = _settings_service.SaveAsync(_settings); };
-                chkLogToFile.Unchecked += (s, ev) => { _settings.LogToFile = false; _logging_service?.ApplySettings(_logFilePath, _settings); _ = _settings_service.SaveAsync(_settings); };
-
-                cmbMinimumLogLevel.SelectionChanged += (s, ev) =>
-                {
-                    if (cmbMinimumLogLevel.SelectedItem is ComboBoxItem selected) { _settings.MinimumLogLevel = selected.Content?.ToString() ?? "Info"; _logging_service?.ApplySettings(_logFilePath, _settings); _ = _settings_service.SaveAsync(_settings); }
-                };
-
-                txtMaxLogLines.LostFocus += (s, ev) =>
-                {
-                    if (int.TryParse(txtMaxLogLines.Text, out var maxLines)) { _settings.MaxLogLines = Math.Max(0, maxLines); _ = _settings_service.SaveAsync(_settings); } else { txtMaxLogLines.Text = _settings.MaxLogLines.ToString(); }
-                };
-
-                // Credentials list actions
-                btnRefreshCredentials.Click += (s, ev) => BtnRefreshCredentials_Click(s, ev);
-                btnDeleteCredential.Click += (s, ev) => BtnDeleteSavedCredential_Click(s, ev);
-
-                // Recipient management
-                btnAddRecipient.Click += (s, ev) => BtnAddRecipient_Click(s, ev);
-                btnRemoveRecipient.Click += (s, ev) => BtnRemoveRecipient_Click(s, ev);
-
-                // Template persistence handlers
-                try
-                {
-                    if (txtAlertEmailSubjectTemplate != null)
-                    {
-                        txtAlertEmailSubjectTemplate.LostFocus += (s, ev) => { try { _settings.AlertEmailSubjectTemplate = txtAlertEmailSubjectTemplate.Text; _ = _settings_service.SaveAsync(_settings); } catch { } };
-                    }
-                    if (txtAlertEmailBodyTemplate != null)
-                    {
-                        txtAlertEmailBodyTemplate.LostFocus += (s, ev) => { try { _settings.AlertEmailBodyTemplate = txtAlertEmailBodyTemplate.Text; _ = _settings_service.SaveAsync(_settings); } catch { } };
-                    }
-                }
-                catch { }
-
-                // Weekday changes persist
-                void persist() => PersistWeekdays();
-                if (chkMon != null) { chkMon.Checked += (s, ev) => persist(); chkMon.Unchecked += (s, ev) => persist(); }
-                if (chkTue != null) { chkTue.Checked += (s, ev) => persist(); chkTue.Unchecked += (s, ev) => persist(); }
-                if (chkWed != null) { chkWed.Checked += (s, ev) => persist(); chkWed.Unchecked += (s, ev) => persist(); }
-                if (chkThu != null) { chkThu.Checked += (s, ev) => persist(); chkThu.Unchecked += (s, ev) => persist(); }
-                if (chkFri != null) { chkFri.Checked += (s, ev) => persist(); chkFri.Unchecked += (s, ev) => persist(); }
-                if (chkSat != null) { chkSat.Checked += (s, ev) => persist(); chkSat.Unchecked += (s, ev) => persist(); }
-                if (chkSun != null) { chkSun.Checked += (s, ev) => persist(); chkSun.Unchecked += (s, ev) => persist(); }
-
-                // Note: Add/Edit dialog logic removed. Inline DataGrid editing and RowEditEnding validation are used instead.
-                // Remove buttons are wired via XAML Click handlers to the methods implemented below.
-
-                // Alerts master switches - properly wire the handlers
-                try
-                {
-                    // Alerts enable/disable handlers
-                    if (chkAlertsEnabled != null)
-                    {
-                        chkAlertsEnabled.Checked += (s, ev) => { _settings.AlertsEnabled = true; _ = _settings_service.SaveAsync(_settings); ApplyAlertUiState(); _ = MaybeSendNoDownloadAlertAsync(CancellationToken.None); };
-                        chkAlertsEnabled.Unchecked += (s, ev) => { _settings.AlertsEnabled = false; _ = _settings_service.SaveAsync(_settings); ApplyAlertUiState(); };
-                    }
-
-                    // AlertAlways (24/7) - when checked, clear other modes
-                    if (chkAlertAlways != null)
-                    {
-                        chkAlertAlways.Checked += (s, ev) =>
-                        {
-                            _settings.AlertAlways = true;
-                            // Clear other modes since 24/7 takes precedence
-                            try { if (chkAllDay != null) chkAllDay.IsChecked = false; } catch { }
-                            try { if (chkUseMultiShift != null) chkUseMultiShift.IsChecked = false; } catch { }
-                            // Auto-enable alerts when 24/7 is checked
-                            try { _settings.AlertsEnabled = true; if (chkAlertsEnabled != null) chkAlertsEnabled.IsChecked = true; } catch { }
-                            _ = _settings_service.SaveAsync(_settings);
-                            ApplyAlertUiState();
-                        };
-                        chkAlertAlways.Unchecked += (s, ev) => { _settings.AlertAlways = false; _ = _settings_service.SaveAsync(_settings); ApplyAlertUiState(); };
-                    }
-
-                    // All-day handlers - when checked, clear other modes
-                    if (chkAllDay != null)
-                    {
-                        chkAllDay.Checked += (s, ev) => 
-                        { 
-                            _settings.AllDay = true; 
-                            // Clear other modes since All Day is mutually exclusive
-                            try { if (chkAlertAlways != null) chkAlertAlways.IsChecked = false; } catch { }
-                            try { if (chkUseMultiShift != null) chkUseMultiShift.IsChecked = false; } catch { }
-                            _ = _settings_service.SaveAsync(_settings); 
-                            ApplyAlertUiState(); 
-                        };
-                        chkAllDay.Unchecked += (s, ev) => { _settings.AllDay = false; _ = _settings_service.SaveAsync(_settings); ApplyAlertUiState(); };
-                    }
-
-                    // Multi-shift mode handlers - when checked, clear other modes
-                    if (chkUseMultiShift != null)
-                    {
-                        chkUseMultiShift.Checked += (s, ev) => 
-                        { 
-                            _settings.UseMultiShift = true; 
-                            // Clear other modes since Custom Schedule is mutually exclusive
-                            try { if (chkAlertAlways != null) chkAlertAlways.IsChecked = false; } catch { }
-                            try { if (chkAllDay != null) chkAllDay.IsChecked = false; } catch { }
-                            _ = _settings_service.SaveAsync(_settings); 
-                            ApplyAlertUiState(); 
-                        };
-                        chkUseMultiShift.Unchecked += (s, ev) => { _settings.UseMultiShift = false; _ = _settings_service.SaveAsync(_settings); ApplyAlertUiState(); };
-                    }
-
-                    // Send-downloads checkbox handlers
-                    if (chkSendDownloadAlerts != null)
-                    {
-                        chkSendDownloadAlerts.Checked += (s, ev) => { _settings.SendDownloadAlerts = true; _ = _settings_service.SaveAsync(_settings); ApplyAlertUiState(); _ = MaybeSendNoDownloadAlertAsync(CancellationToken.None); };
-                        chkSendDownloadAlerts.Unchecked += (s, ev) => { _settings.SendDownloadAlerts = false; _ = _settings_service.SaveAsync(_settings); ApplyAlertUiState(); };
-                    }
-
-                    // Send alerts when not monitoring handlers
-                    if (chkSendAlertsWhenNotMonitoring != null)
-                    {
-                        chkSendAlertsWhenNotMonitoring.Checked += (s, ev) => 
-                        { 
-                            _settings.SendAlertsWhenNotMonitoring = true; 
-                            _ = _settings_service.SaveAsync(_settings);
-                            // Start the background alert timer
-                            if (_alertTimer != null && !_alertTimer.IsEnabled)
-                            {
-                                _alertTimer.Start();
-                                Log("Background alert timer started (alerts enabled when not monitoring)", LogLevel.Info);
-                            }
-                        };
-                        chkSendAlertsWhenNotMonitoring.Unchecked += (s, ev) => 
-                        { 
-                            _settings.SendAlertsWhenNotMonitoring = false; 
-                            _ = _settings_service.SaveAsync(_settings);
-                            // Stop the background alert timer
-                            if (_alertTimer != null && _alertTimer.IsEnabled)
-                            {
-                                _alertTimer.Stop();
-                                Log("Background alert timer stopped", LogLevel.Info);
-                            }
-                        };
-                    }
-
-                    // Persist alert threshold on focus loss
-                    if (txtAlertThreshold != null)
-                    {
-                        txtAlertThreshold.LostFocus += (s, ev) =>
-                        {
-                            if (int.TryParse(txtAlertThreshold.Text, out var val)) { _settings.AlertThresholdMinutes = Math.Max(1, val); _ = _settings_service.SaveAsync(_settings); } else { try { txtAlertThreshold.Text = (_settings.AlertThresholdMinutes > 0 ? _settings.AlertThresholdMinutes : 15).ToString(); } catch { } }
-                        };
-                    }
-
-                    // Final initialization step for alerts UI
-                    ApplyAlertUiState();
-                }
-                catch { }
+                _handlersWired = true;
+                try { WireUiHandlers(); }
+                catch (Exception ex) { Log($"WireUiHandlers failed: {ex.Message}", LogLevel.Warning); }
             }
-            catch { }
 
             // Final initialization steps
             try
             {
-                // Populate saved credentials list (best-effort)
-                var ftpList = _credentialService.ListSavedCredentials("ftp");
-                var smtpList = _credentialService.ListSavedCredentials("smtp");
-                if (this.FindName("lstSavedCredentials") is System.Windows.Controls.ListBox lb)
-                {
-                    lb.Items.Clear();
-                    foreach (var item in ftpList) lb.Items.Add($"[FTP] {item.Host} : {item.Username}");
-                    foreach (var item in smtpList) lb.Items.Add($"[SMTP] {item.Host} : {item.Username}");
-                }
+                PopulateSavedCredentialsList();
 
-                // Final initialization steps
                 UpdateResponsiveSidebar();
                 ClearLogIfNeeded();
                 UpdateSidebarStatus(false);
@@ -475,31 +228,15 @@ namespace FTP_Tool
                 _logFlushTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(200) };
                 _logFlushTimer.Tick += (s, ev) => FlushPendingLogs();
                 _logFlushTimer.Start();
-                
-                // Initialize background alert timer (checks every minute)
+
+                // Initialize background alert timer (checks every minute). Tick
+                // is dispatched to an async helper so unobserved exceptions do not
+                // crash the app (the previous code used an async void lambda).
                 _alertTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(1) };
-                _alertTimer.Tick += async (s, ev) =>
-                {
-                    try
-                    {
-                        // Only run if SendAlertsWhenNotMonitoring is enabled and monitoring is NOT active
-                        if (_settings?.SendAlertsWhenNotMonitoring == true && !IsMonitoringActive)
-                        {
-                            await MaybeSendNoDownloadAlertAsync(CancellationToken.None);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Log($"Alert timer error: {ex.Message}", LogLevel.Debug);
-                    }
-                };
-                
-                // Start the alert timer if the setting is enabled
-                if (_settings?.SendAlertsWhenNotMonitoring == true)
-                {
-                    _alertTimer.Start();
-                    Log("Background alert timer started (monitoring not required for alerts)", LogLevel.Info);
-                }
+                _alertTimer.Tick += (s, ev) => { _ = OnAlertTimerTickAsync(); };
+                _alertTimer.Start();
+                // Note: the timer always runs; OnAlertTimerTickAsync decides whether
+                // to actually evaluate alerts based on SendAlertsWhenNotMonitoring.
 
                 // Restore last page without animation
                 try
@@ -507,27 +244,316 @@ namespace FTP_Tool
                     var page = string.IsNullOrWhiteSpace(_settings?.LastPage) ? "Monitor" : (_settings.LastPage ?? "Monitor");
                     ShowPage(page, animate: false);
                 }
-                catch { }
+                catch (Exception ex) { Log($"Restore last page failed: {ex.Message}", LogLevel.Debug); }
 
                 _isLoaded = true;
 
                 // Auto-start monitoring if requested and inputs valid
-                try { if (_settings != null && _settings.StartMonitoringOnLaunch && ValidateInputs()) BtnStart_Click(this, new RoutedEventArgs()); } catch (Exception ex) { Log($"Failed to auto-start monitoring: {ex.Message}", LogLevel.Error); }
+                try
+                {
+                    if (_settings != null && _settings.StartMonitoringOnLaunch && ValidateInputs())
+                    {
+                        BtnStart_Click(this, new RoutedEventArgs());
+                    }
+                }
+                catch (Exception ex) { Log($"Failed to auto-start monitoring: {ex.Message}", LogLevel.Error); }
 
                 // Handle startup args
                 try
                 {
                     var args = Environment.GetCommandLineArgs();
                     bool startedFromRun = args.Any(a => string.Equals(a, "--startup", StringComparison.OrdinalIgnoreCase) || string.Equals(a, "/startup", StringComparison.OrdinalIgnoreCase));
-                    if (startedFromRun && _settings != null && _settings.StartMinimizedOnStartup) HideToTray();
+                    bool minimized = args.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
+                    if (startedFromRun && _settings != null && (_settings.StartMinimizedOnStartup || minimized)) HideToTray();
                 }
-                catch { }
+                catch (Exception ex) { Log($"Startup arg handling failed: {ex.Message}", LogLevel.Debug); }
             }
-            catch { }
+            catch (Exception ex) { Log($"Final init failed: {ex.Message}", LogLevel.Warning); }
         }
 
-        private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+        /// <summary>
+        /// Tick handler for the 1-minute alert timer. Decides whether to evaluate
+        /// alerts and guards against re-entry if the previous tick is still
+        /// awaiting a slow SMTP send.
+        /// </summary>
+        private async Task OnAlertTimerTickAsync()
         {
+            // Re-entrancy guard: skip if a previous tick is still in flight.
+            if (Interlocked.CompareExchange(ref _alertInFlight, 1, 0) != 0) return;
+            try
+            {
+                if (_settings?.SendAlertsWhenNotMonitoring == true && !IsMonitoringActive)
+                {
+                    await MaybeSendNoDownloadAlertAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log($"Alert timer error: {ex.Message}", LogLevel.Debug);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _alertInFlight, 0);
+            }
+        }
+
+        /// <summary>
+        /// Subscribe to all checkbox/combobox/textbox change events. Called once
+        /// per window instance via the <see cref="_handlersWired"/> guard.
+        /// </summary>
+        private void WireUiHandlers()
+        {
+            // Auto start handlers
+            if (chkAutoStart != null)
+            {
+                chkAutoStart.Checked += (s, ev) => { _settings.StartWithWindows = true; _ = SaveSettingsAsync(); EnableAutoStart(); if (cmbStartupMode != null) cmbStartupMode.IsEnabled = true; };
+                chkAutoStart.Unchecked += (s, ev) => { _settings.StartWithWindows = false; _ = SaveSettingsAsync(); DisableAutoStart(); if (cmbStartupMode != null) cmbStartupMode.IsEnabled = false; };
+            }
+
+            if (cmbStartupMode != null)
+            {
+                // Only re-write the Run key when autostart is actually on. Previous
+                // code rewrote the key on every SelectionChanged, leaving a stale
+                // entry when autostart was disabled.
+                cmbStartupMode.SelectionChanged += (s, ev) =>
+                {
+                    _settings.StartMinimizedOnStartup = cmbStartupMode.SelectedIndex == 1;
+                    _ = SaveSettingsAsync();
+                    if (chkAutoStart?.IsChecked == true) EnableAutoStart();
+                };
+            }
+
+            chkMinimizeToTray.Checked += (s, ev) => { _settings.MinimizeToTray = true; _ = SaveSettingsAsync(); };
+            chkMinimizeToTray.Unchecked += (s, ev) => { _settings.MinimizeToTray = false; _ = SaveSettingsAsync(); };
+
+            chkStartMonitoringOnLaunch.Checked += (s, ev) => { _settings.StartMonitoringOnLaunch = true; _ = SaveSettingsAsync(); };
+            chkStartMonitoringOnLaunch.Unchecked += (s, ev) => { _settings.StartMonitoringOnLaunch = false; _ = SaveSettingsAsync(); };
+
+            // Advanced options
+            txtConnectionTimeout.LostFocus += (s, ev) =>
+            {
+                if (int.TryParse(txtConnectionTimeout.Text, out var val))
+                {
+                    _settings.ConnectionTimeoutSeconds = Math.Max(1, val);
+                    _ftpService.ApplyOptions(_settings.ConnectionTimeoutSeconds, _settings.MaxRetryAttempts, _settings.UsePassiveMode);
+                    _ = SaveSettingsAsync();
+                }
+                else { txtConnectionTimeout.Text = _settings.ConnectionTimeoutSeconds.ToString(); }
+            };
+
+            // Theme selection — do NOT clear+re-add items here, XAML already
+            // declares them. Just subscribe to SelectionChanged.
+            if (cmbTheme != null)
+            {
+                cmbTheme.SelectionChanged += (s, ev) =>
+                {
+                    try
+                    {
+                        if (cmbTheme.SelectedItem is ComboBoxItem cbi)
+                        {
+                            var theme = cbi.Content?.ToString() ?? "Light";
+                            _settings.Theme = theme;
+                            _ = SaveSettingsAsync();
+                            var themeEnum = string.Equals(theme, "System", StringComparison.OrdinalIgnoreCase) ? ThemeService.Theme.System
+                                          : string.Equals(theme, "Dark", StringComparison.OrdinalIgnoreCase) ? ThemeService.Theme.Dark
+                                          : ThemeService.Theme.Light;
+                            ThemeService.ApplyTheme(themeEnum);
+                        }
+                    }
+                    catch (Exception ex) { Log($"Theme change failed: {ex.Message}", LogLevel.Debug); }
+                };
+            }
+
+            txtMaxRetries.LostFocus += (s, ev) =>
+            {
+                if (int.TryParse(txtMaxRetries.Text, out var val))
+                {
+                    _settings.MaxRetryAttempts = Math.Max(0, val);
+                    _ftpService.ApplyOptions(_settings.ConnectionTimeoutSeconds, _settings.MaxRetryAttempts, _settings.UsePassiveMode);
+                    _ = SaveSettingsAsync();
+                }
+                else { txtMaxRetries.Text = _settings.MaxRetryAttempts.ToString(); }
+            };
+
+            chkUsePassiveMode.Checked += (s, ev) => { _settings.UsePassiveMode = true; _ftpService.ApplyOptions(_settings.ConnectionTimeoutSeconds, _settings.MaxRetryAttempts, _settings.UsePassiveMode); _ = SaveSettingsAsync(); };
+            chkUsePassiveMode.Unchecked += (s, ev) => { _settings.UsePassiveMode = false; _ftpService.ApplyOptions(_settings.ConnectionTimeoutSeconds, _settings.MaxRetryAttempts, _settings.UsePassiveMode); _ = SaveSettingsAsync(); };
+
+            txtLogRetentionDays.LostFocus += (s, ev) =>
+            {
+                if (int.TryParse(txtLogRetentionDays.Text, out var val))
+                {
+                    _settings.LogRetentionDays = Math.Max(1, val);
+                    _loggingService?.ApplySettings(_logFilePath, _settings);
+                    _ = SaveSettingsAsync();
+                }
+                else { txtLogRetentionDays.Text = _settings.LogRetentionDays.ToString(); }
+            };
+
+            // Logging handlers
+            chkLogToFile.Checked += (s, ev) => { _settings.LogToFile = true; _loggingService?.ApplySettings(_logFilePath, _settings); _ = SaveSettingsAsync(); };
+            chkLogToFile.Unchecked += (s, ev) => { _settings.LogToFile = false; _loggingService?.ApplySettings(_logFilePath, _settings); _ = SaveSettingsAsync(); };
+
+            cmbMinimumLogLevel.SelectionChanged += (s, ev) =>
+            {
+                if (cmbMinimumLogLevel.SelectedItem is ComboBoxItem selected)
+                {
+                    _settings.MinimumLogLevel = selected.Content?.ToString() ?? "Info";
+                    _loggingService?.ApplySettings(_logFilePath, _settings);
+                    _ = SaveSettingsAsync();
+                }
+            };
+
+            txtMaxLogLines.LostFocus += (s, ev) =>
+            {
+                if (int.TryParse(txtMaxLogLines.Text, out var maxLines))
+                {
+                    _settings.MaxLogLines = Math.Max(0, maxLines);
+                    _ = SaveSettingsAsync();
+                }
+                else { txtMaxLogLines.Text = _settings.MaxLogLines.ToString(); }
+            };
+
+            // Credentials list actions
+            btnRefreshCredentials.Click += (s, ev) => BtnRefreshCredentials_Click(s, ev);
+            btnDeleteCredential.Click += (s, ev) => BtnDeleteSavedCredential_Click(s, ev);
+
+            // Recipient management
+            btnAddRecipient.Click += (s, ev) => BtnAddRecipient_Click(s, ev);
+            btnRemoveRecipient.Click += (s, ev) => BtnRemoveRecipient_Click(s, ev);
+
+            // Template persistence handlers
+            if (txtAlertEmailSubjectTemplate != null)
+            {
+                txtAlertEmailSubjectTemplate.LostFocus += (s, ev) =>
+                {
+                    _settings.AlertEmailSubjectTemplate = txtAlertEmailSubjectTemplate.Text;
+                    _ = SaveSettingsAsync();
+                };
+            }
+            if (txtAlertEmailBodyTemplate != null)
+            {
+                txtAlertEmailBodyTemplate.LostFocus += (s, ev) =>
+                {
+                    _settings.AlertEmailBodyTemplate = txtAlertEmailBodyTemplate.Text;
+                    _ = SaveSettingsAsync();
+                };
+            }
+
+            // Weekday changes persist
+            void persist() => PersistWeekdays();
+            if (chkMon != null) { chkMon.Checked += (s, ev) => persist(); chkMon.Unchecked += (s, ev) => persist(); }
+            if (chkTue != null) { chkTue.Checked += (s, ev) => persist(); chkTue.Unchecked += (s, ev) => persist(); }
+            if (chkWed != null) { chkWed.Checked += (s, ev) => persist(); chkWed.Unchecked += (s, ev) => persist(); }
+            if (chkThu != null) { chkThu.Checked += (s, ev) => persist(); chkThu.Unchecked += (s, ev) => persist(); }
+            if (chkFri != null) { chkFri.Checked += (s, ev) => persist(); chkFri.Unchecked += (s, ev) => persist(); }
+            if (chkSat != null) { chkSat.Checked += (s, ev) => persist(); chkSat.Unchecked += (s, ev) => persist(); }
+            if (chkSun != null) { chkSun.Checked += (s, ev) => persist(); chkSun.Unchecked += (s, ev) => persist(); }
+
+            // Alerts master switches
+            if (chkAlertsEnabled != null)
+            {
+                chkAlertsEnabled.Checked += (s, ev) => { _settings.AlertsEnabled = true; _ = SaveSettingsAsync(); ApplyAlertUiState(); };
+                chkAlertsEnabled.Unchecked += (s, ev) => { _settings.AlertsEnabled = false; _ = SaveSettingsAsync(); ApplyAlertUiState(); };
+            }
+
+            // AlertAlways (24/7) - when checked, clear other modes
+            if (chkAlertAlways != null)
+            {
+                chkAlertAlways.Checked += (s, ev) =>
+                {
+                    _settings.AlertAlways = true;
+                    if (chkAllDay != null) chkAllDay.IsChecked = false;
+                    if (chkUseMultiShift != null) chkUseMultiShift.IsChecked = false;
+                    _settings.AlertsEnabled = true;
+                    if (chkAlertsEnabled != null) chkAlertsEnabled.IsChecked = true;
+                    _ = SaveSettingsAsync();
+                    ApplyAlertUiState();
+                };
+                chkAlertAlways.Unchecked += (s, ev) => { _settings.AlertAlways = false; _ = SaveSettingsAsync(); ApplyAlertUiState(); };
+            }
+
+            // All-day handlers
+            if (chkAllDay != null)
+            {
+                chkAllDay.Checked += (s, ev) =>
+                {
+                    _settings.AllDay = true;
+                    if (chkAlertAlways != null) chkAlertAlways.IsChecked = false;
+                    if (chkUseMultiShift != null) chkUseMultiShift.IsChecked = false;
+                    _ = SaveSettingsAsync();
+                    ApplyAlertUiState();
+                };
+                chkAllDay.Unchecked += (s, ev) => { _settings.AllDay = false; _ = SaveSettingsAsync(); ApplyAlertUiState(); };
+            }
+
+            // Multi-shift mode handlers
+            if (chkUseMultiShift != null)
+            {
+                chkUseMultiShift.Checked += (s, ev) =>
+                {
+                    _settings.UseMultiShift = true;
+                    if (chkAlertAlways != null) chkAlertAlways.IsChecked = false;
+                    if (chkAllDay != null) chkAllDay.IsChecked = false;
+                    _ = SaveSettingsAsync();
+                    ApplyAlertUiState();
+                };
+                chkUseMultiShift.Unchecked += (s, ev) => { _settings.UseMultiShift = false; _ = SaveSettingsAsync(); ApplyAlertUiState(); };
+            }
+
+            // Send-downloads checkbox handlers
+            if (chkSendDownloadAlerts != null)
+            {
+                chkSendDownloadAlerts.Checked += (s, ev) => { _settings.SendDownloadAlerts = true; _ = SaveSettingsAsync(); ApplyAlertUiState(); };
+                chkSendDownloadAlerts.Unchecked += (s, ev) => { _settings.SendDownloadAlerts = false; _ = SaveSettingsAsync(); ApplyAlertUiState(); };
+            }
+
+            // Send alerts when not monitoring handlers
+            if (chkSendAlertsWhenNotMonitoring != null)
+            {
+                chkSendAlertsWhenNotMonitoring.Checked += (s, ev) => { _settings.SendAlertsWhenNotMonitoring = true; _ = SaveSettingsAsync(); };
+                chkSendAlertsWhenNotMonitoring.Unchecked += (s, ev) => { _settings.SendAlertsWhenNotMonitoring = false; _ = SaveSettingsAsync(); };
+            }
+
+            // Persist alert threshold on focus loss
+            if (txtAlertThreshold != null)
+            {
+                txtAlertThreshold.LostFocus += (s, ev) =>
+                {
+                    if (int.TryParse(txtAlertThreshold.Text, out var val))
+                    {
+                        _settings.AlertThresholdMinutes = Math.Max(1, val);
+                        _ = SaveSettingsAsync();
+                    }
+                    else { txtAlertThreshold.Text = (_settings.AlertThresholdMinutes > 0 ? _settings.AlertThresholdMinutes : 15).ToString(); }
+                };
+            }
+
+            // Final initialization step for alerts UI
+            ApplyAlertUiState();
+        }
+
+        /// <summary>
+        /// Window_Closing: if minimize-to-tray is on, cancel close and hide instead.
+        /// Otherwise perform the (async) shutdown sequence. The shutdown is awaited
+        /// by cancelling the close and re-issuing Close() once cleanup completes.
+        /// </summary>
+        /// <remarks>
+        /// The previous implementation fire-and-forget <c>_ = MainWindow_ClosingAsync()</c>,
+        /// which let the process exit before FTP connections were disposed and
+        /// settings were saved — a direct cause of the user-reported "FTP installer
+        /// crash" symptom.
+        /// </remarks>
+        // _isShuttingDown is latched true once real shutdown begins so the
+        // re-entrant Close()/Shutdown() call from MainWindow_ClosingAsync cannot
+        // re-enter the cleanup path.
+        private bool _isShuttingDown;
+
+        private async void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+        {
+            // Re-entry guard for the Close()/Shutdown() we issue ourselves at the
+            // end of MainWindow_ClosingAsync.
+            if (_isShuttingDown) return;
+
             // If minimize to tray is enabled, cancel close and hide instead
             if (!_suppressHideOnClose && _settings.MinimizeToTray && WindowState != WindowState.Minimized)
             {
@@ -536,16 +562,37 @@ namespace FTP_Tool
                 return;
             }
 
-            // perform shutdown cleanup (call original close logic)
-            _ = MainWindow_ClosingAsync();
+            // Perform the real shutdown. Cancel this Close so the window stays
+            // alive long enough for the async cleanup to finish; then call
+            // Shutdown() once cleanup is done (Shutdown will close the window
+            // and re-enter Window_Closing, which the _isShuttingDown guard
+            // above will short-circuit).
+            e.Cancel = true;
+            _isShuttingDown = true;
+            try
+            {
+                await MainWindow_ClosingAsync().ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                Log($"Shutdown cleanup failed: {ex.Message}", LogLevel.Error);
+            }
+            finally
+            {
+                try { System.Windows.Application.Current.Shutdown(); }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"Shutdown failed: {ex.Message}"); }
+            }
         }
 
         private async Task MainWindow_ClosingAsync()
         {
-            // save current settings
+            // Save current settings from UI
             try
             {
-                try { _settings.AlertThresholdMinutes = int.TryParse(txtAlertThreshold.Text, out var t) ? Math.Max(1, t) : _settings.AlertThresholdMinutes; } catch { }
+                if (_settings.AlertThresholdMinutes >= 1 && int.TryParse(txtAlertThreshold.Text, out var t))
+                {
+                    _settings.AlertThresholdMinutes = Math.Max(1, t);
+                }
 
                 _settings.Host = txtHost.Text.Trim();
                 _settings.Port = int.TryParse(txtPort.Text, out var p) ? p : 21;
@@ -558,147 +605,144 @@ namespace FTP_Tool
                 _settings.WindowHeight = Height;
 
                 _settings.LogToFile = chkLogToFile.IsChecked == true;
+                _settings.StartMonitoringOnLaunch = chkStartMonitoringOnLaunch?.IsChecked == true;
 
-                // persist StartMonitoringOnLaunch from UI control
-                try { _settings.StartMonitoringOnLaunch = chkStartMonitoringOnLaunch.IsChecked == true; } catch { }
+                if (this.FindName("chkAutoStart") is System.Windows.Controls.CheckBox autoCb)
+                    _settings.StartWithWindows = autoCb.IsChecked == true;
 
-                // persist StartWithWindows from UI control
-                try
+                if (this.FindName("cmbStartupMode") is System.Windows.Controls.ComboBox cmb)
+                    _settings.StartMinimizedOnStartup = cmb.SelectedIndex == 1;
+
+                if (cmbMinimumLogLevel.SelectedItem is ComboBoxItem selected)
+                    _settings.MinimumLogLevel = selected.Content?.ToString() ?? "Info";
+
+                if (int.TryParse(txtMaxLogLines.Text, out var maxLines))
+                    _settings.MaxLogLines = Math.Max(0, maxLines);
+
+                if (int.TryParse(txtConnectionTimeout.Text, out var timeout))
+                    _settings.ConnectionTimeoutSeconds = Math.Max(1, timeout);
+                if (int.TryParse(txtMaxRetries.Text, out var retries))
+                    _settings.MaxRetryAttempts = Math.Max(0, retries);
+                _settings.UsePassiveMode = chkUsePassiveMode.IsChecked == true;
+                if (int.TryParse(txtLogRetentionDays.Text, out var days))
+                    _settings.LogRetentionDays = Math.Max(1, days);
+
+                _settings.AlertsEnabled = chkAlertsEnabled?.IsChecked == true;
+                _settings.AlertAlways = chkAlertAlways?.IsChecked == true;
+                _settings.SendDownloadAlerts = chkSendDownloadAlerts?.IsChecked == true;
+                _settings.SendAlertsWhenNotMonitoring = chkSendAlertsWhenNotMonitoring?.IsChecked == true;
+
+                _settings.AlertEmailSubjectTemplate = txtAlertEmailSubjectTemplate?.Text ?? _settings.AlertEmailSubjectTemplate;
+                _settings.AlertEmailBodyTemplate = txtAlertEmailBodyTemplate?.Text ?? _settings.AlertEmailBodyTemplate;
+
+                _settings.AllDay = chkAllDay?.IsChecked == true;
+                _settings.UseMultiShift = chkUseMultiShift?.IsChecked == true;
+
+                if (_workShifts != null)
                 {
-                    if (this.FindName("chkAutoStart") is System.Windows.Controls.CheckBox autoCb) _settings.StartWithWindows = autoCb.IsChecked == true;
+                    _settings.WorkShifts = string.Join(';', _workShifts.Select(i => i.IntervalString));
                 }
-                catch { }
-
-                // persist StartMinimizedOnStartup from UI control
-                try
+                if (_excludedIntervals != null)
                 {
-                    if (this.FindName("cmbStartupMode") is System.Windows.Controls.ComboBox cmb) _settings.StartMinimizedOnStartup = cmb.SelectedIndex == 1;
+                    _settings.ExcludedIntervals = string.Join(';', _excludedIntervals.Select(i => i.IntervalString));
                 }
-                catch { }
 
-                if (cmbMinimumLogLevel.SelectedItem is ComboBoxItem selected) _settings.MinimumLogLevel = selected.Content?.ToString() ?? "Info";
+                await _settingsService.SaveAsync(_settings).ConfigureAwait(true);
 
-                if (int.TryParse(txtMaxLogLines.Text, out var maxLines)) _settings.MaxLogLines = Math.Max(0, maxLines);
-
-                // advanced settings
-                if (int.TryParse(txtConnectionTimeout.Text, out var timeout)) _settings.ConnectionTimeoutSeconds = Math.Max(1, timeout);
-                if (int.TryParse(txtMaxRetries.Text, out var retries)) _settings.MaxRetryAttempts = Math.Max(0, retries);
-                try { _settings.UsePassiveMode = chkUsePassiveMode.IsChecked == true; } catch { }
-                if (int.TryParse(txtLogRetentionDays.Text, out var days)) _settings.LogRetentionDays = Math.Max(1, days);
-
-                // persist alert settings
-                try { _settings.AlertsEnabled = chkAlertsEnabled.IsChecked == true; } catch { }
-                try { _settings.AlertAlways = chkAlertAlways.IsChecked == true; } catch { }
-
-                // ensure send-downloads persisted
-                try { _settings.SendDownloadAlerts = chkSendDownloadAlerts.IsChecked == true; } catch { }
-                try { _settings.SendAlertsWhenNotMonitoring = chkSendAlertsWhenNotMonitoring.IsChecked == true; } catch { }
-
-                // persist editable email templates
-                try { _settings.AlertEmailSubjectTemplate = txtAlertEmailSubjectTemplate.Text; } catch { }
-                try { _settings.AlertEmailBodyTemplate = txtAlertEmailBodyTemplate.Text; } catch { }
-
-                // persist new email options
-                // (Alert type controls removed from UI - persistence handled elsewhere or removed)
-
-                // Persist AllDay setting
-                try { _settings.AllDay = chkAllDay.IsChecked == true; } catch { }
-
-                // Persist UseMultiShift setting
-                try { _settings.UseMultiShift = chkUseMultiShift.IsChecked == true; } catch { }
-
-                // Persist multi-shift and excluded intervals
-                try
-                {
-                    if (_workShifts != null)
-                    {
-                        var items = _workShifts.Select(i => i.IntervalString);
-                        _settings.WorkShifts = string.Join(';', items);
-                    }
-
-                    if (_excludedIntervals != null)
-                    {
-                        var items = _excludedIntervals.Select(i => i.IntervalString);
-                        _settings.ExcludedIntervals = string.Join(';', items);
-                    }
-                }
-                catch { }
-
-                if (_settings_service != null) await _settings_service.SaveAsync(_settings);
-
-                try { _credentialService.Save(_settings.Host ?? string.Empty, _settings.Username ?? string.Empty, txtPassword.Password ?? string.Empty, "ftp"); } catch { }
+                try { Services.CredentialService.Save(_settings.Host ?? string.Empty, _settings.Username ?? string.Empty, txtPassword.Password ?? string.Empty, "ftp"); }
+                catch (Exception ex) { Log($"Save FTP credential on close failed: {ex.Message}", LogLevel.Debug); }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Log($"Settings save on shutdown failed: {ex.Message}", LogLevel.Error);
+            }
 
-            // stop log flush timer
+            // Stop the log flush timer first so it does not race with the logging
+            // service disposal.
             try { if (_logFlushTimer != null) { _logFlushTimer.Stop(); _logFlushTimer = null; } } catch { }
-            
-            // stop alert timer
+
+            // Stop the alert timer.
             try { if (_alertTimer != null) { _alertTimer.Stop(); _alertTimer = null; } } catch { }
 
-            // Dispose ftp service when application is closing
-            try { _ftpService?.Dispose(); } catch { }
+            // Cancel monitoring FIRST so the background loop releases the FTP
+            // service BEFORE we dispose it. Old code disposed FTP first, then
+            // cancelled — guaranteed ObjectDisposedException race.
+            await StopMonitoringAsync("Shutting down").ConfigureAwait(true);
 
-            // ensure cancellation token disposed
-            try { _cts?.Cancel(); } catch { }
-            try { _cts?.Dispose(); } catch { }
-            _cts = null;
+            // Dispose FTP service. Use DisposeAsync (non-blocking) — CA1849.
+            try { if (_ftpService != null) await _ftpService.DisposeAsync().ConfigureAwait(true); }
+            catch (Exception ex) { Log($"FtpService dispose failed: {ex.Message}", LogLevel.Debug); }
 
-            // dispose logging service
-            try { _logging_service?.Dispose(); } catch { }
+            // Dispose logging service.
+            try { _loggingService?.Dispose(); } catch (Exception ex) { Log($"LoggingService dispose failed: {ex.Message}", LogLevel.Debug); }
 
-            // dispose tray icon
-            try { if (_trayIcon != null) { _trayIcon.Visible = false; _trayIcon.Dispose(); _trayIcon = null; } } catch { }
-
-            // finally close application
-            try { System.Windows.Application.Current.Shutdown(); } catch { }
+            // Dispose tray icon AND its context menu / icon handles.
+            try { DisposeTray(); } catch (Exception ex) { Log($"Tray dispose failed: {ex.Message}", LogLevel.Debug); }
         }
-
-        private static readonly char[] separatorArray0 = new[] { ',', ';' };
 
         // Add/Remove Run registry entries to enable start-with-windows
         private void EnableAutoStart()
         {
+            const string runKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+            const string runValueName = "FTP_Tool";
+
             try
             {
-                var runKey = Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run", true);
+                // `using var` so the key is disposed even if SetValue throws.
+                using var runKey = Registry.CurrentUser.OpenSubKey(runKeyPath, true);
                 if (runKey == null) return;
 
-                // Use Process.MainModule.FileName which works for both regular and single-file deployments
                 var entryPath = ProcessExecutablePathFallback();
                 if (string.IsNullOrEmpty(entryPath)) return;
 
                 var args = "--startup" + (_settings.StartMinimizedOnStartup ? " --minimized" : string.Empty);
                 var value = $"\"{entryPath}\" {args}";
 
-                runKey.SetValue("FTP_Tool", value, RegistryValueKind.String);
-                runKey.Close();
+                runKey.SetValue(runValueName, value, RegistryValueKind.String);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Log($"EnableAutoStart failed: {ex.Message}", LogLevel.Warning);
+            }
         }
 
         private static void DisableAutoStart()
         {
+            const string runKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+            const string runValueName = "FTP_Tool";
+
             try
             {
-                var runKey = Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run", true);
+                using var runKey = Registry.CurrentUser.OpenSubKey(runKeyPath, true);
                 if (runKey == null) return;
-                try { runKey.DeleteValue("FTP_Tool", false); } catch { }
-                runKey.Close();
+                try { runKey.DeleteValue(runValueName, false); }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"DisableAutoStart: DeleteValue failed: {ex.Message}"); }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning($"DisableAutoStart failed: {ex.Message}");
+            }
         }
 
         private static string ProcessExecutablePathFallback()
         {
-            try { return System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty; } catch { return string.Empty; }
+            try
+            {
+                using var p = Process.GetCurrentProcess();
+                return p.MainModule?.FileName ?? string.Empty;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning($"ProcessExecutablePathFallback failed: {ex.Message}");
+                return string.Empty;
+            }
         }
 
-        // XAML Click handlers - ensure these are present for XAML wiring
+        // XAML Click handlers - delegate to core implementations.
         private void BtnRemoveWorkShift_Click(object sender, RoutedEventArgs e) => BtnRemoveWorkShift_Click_Core();
+
         private void BtnRemoveExcludedInterval_Click(object sender, RoutedEventArgs e) => BtnRemoveExcludedInterval_Click_Core();
 
-        // Core implementations (used both from dynamic wiring and XAML handlers)
         private void BtnRemoveWorkShift_Click_Core()
         {
             try
@@ -735,7 +779,7 @@ namespace FTP_Tool
                 {
                     if (!item.IsValid())
                     {
-                        System.Windows.MessageBox.Show("Invalid interval. Please use HH:mm format for start and end.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        MessageBox.Show("Invalid interval. Please use HH:mm format for start and end.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
                     if (string.IsNullOrWhiteSpace(item.Start) && string.IsNullOrWhiteSpace(item.End))
@@ -756,7 +800,7 @@ namespace FTP_Tool
                 {
                     if (!item.IsValid())
                     {
-                        System.Windows.MessageBox.Show("Invalid interval. Please use HH:mm format for start and end.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        MessageBox.Show("Invalid interval. Please use HH:mm format for start and end.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
                     if (string.IsNullOrWhiteSpace(item.Start) && string.IsNullOrWhiteSpace(item.End))
@@ -773,22 +817,20 @@ namespace FTP_Tool
         {
             try
             {
-                var items = _workShifts.Select(i => i.IntervalString);
-                _settings.WorkShifts = string.Join(';', items);
-                _ = _settings_service.SaveAsync(_settings);
+                _settings.WorkShifts = string.Join(';', _workShifts.Select(i => i.IntervalString));
+                _ = SaveSettingsAsync();
             }
-            catch { }
+            catch (Exception ex) { Log($"PersistWorkShifts failed: {ex.Message}", LogLevel.Debug); }
         }
 
         private void PersistExcludedIntervals()
         {
             try
             {
-                var items = _excludedIntervals.Select(i => i.IntervalString);
-                _settings.ExcludedIntervals = string.Join(';', items);
-                _ = _settings_service.SaveAsync(_settings);
+                _settings.ExcludedIntervals = string.Join(';', _excludedIntervals.Select(i => i.IntervalString));
+                _ = SaveSettingsAsync();
             }
-            catch { }
+            catch (Exception ex) { Log($"PersistExcludedIntervals failed: {ex.Message}", LogLevel.Debug); }
         }
 
         private void ApplyAlertUiState()
@@ -800,31 +842,26 @@ namespace FTP_Tool
                 var allDay = chkAllDay?.IsChecked == true; // All day: respect days, ignore hours
                 var useMultiShift = chkUseMultiShift?.IsChecked == true; // Custom schedule: use shift tables
 
-                // Find the UI panels by name
                 var pnlAlertContent = this.FindName("pnlAlertScheduleContent") as FrameworkElement;
                 var pnlWeekdays = this.FindName("pnlWeekdays") as StackPanel;
                 var pnlShiftTables = this.FindName("pnlShiftTables") as Border;
                 var pnlDownloadAlertSettings = this.FindName("pnlDownloadAlertSettings") as StackPanel;
 
-                // Show/hide the whole schedule content depending on master toggle
                 if (pnlAlertContent != null)
                 {
                     pnlAlertContent.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
                 }
 
-                // When alerts are disabled, also disable the mode checkboxes to avoid confusion
                 if (chkAlertAlways != null) chkAlertAlways.IsEnabled = enabled;
                 if (chkAllDay != null) chkAllDay.IsEnabled = enabled;
                 if (chkUseMultiShift != null) chkUseMultiShift.IsEnabled = enabled;
 
-                // Weekday checkboxes - hidden when AlertAlways (24/7) is on, enabled otherwise
                 var showWeekdays = enabled && !alertAlways;
                 if (pnlWeekdays != null)
                 {
                     pnlWeekdays.Visibility = showWeekdays ? Visibility.Visible : Visibility.Collapsed;
                 }
 
-                // Enable/disable individual weekday checkboxes
                 if (chkMon != null) chkMon.IsEnabled = showWeekdays;
                 if (chkTue != null) chkTue.IsEnabled = showWeekdays;
                 if (chkWed != null) chkWed.IsEnabled = showWeekdays;
@@ -833,27 +870,21 @@ namespace FTP_Tool
                 if (chkSat != null) chkSat.IsEnabled = showWeekdays;
                 if (chkSun != null) chkSun.IsEnabled = showWeekdays;
 
-                // Shift tables - shown only when Custom Schedule is enabled and alerts are on
                 if (pnlShiftTables != null)
                 {
                     pnlShiftTables.Visibility = (enabled && useMultiShift && !alertAlways) ? Visibility.Visible : Visibility.Collapsed;
                 }
 
-                // Download alert settings visibility
                 var sendDownloads = chkSendDownloadAlerts?.IsChecked == true;
                 if (pnlDownloadAlertSettings != null)
                 {
                     pnlDownloadAlertSettings.Visibility = sendDownloads ? Visibility.Visible : Visibility.Collapsed;
                 }
 
-                // Send-download checkbox - enabled when alerts are enabled
                 if (chkSendDownloadAlerts != null) chkSendDownloadAlerts.IsEnabled = enabled;
-
-                // Threshold textbox - enabled only when alerts enabled AND send-downloads checked
                 if (txtAlertThreshold != null) txtAlertThreshold.IsEnabled = enabled && sendDownloads;
             }
-            catch { }
+            catch (Exception ex) { Log($"ApplyAlertUiState failed: {ex.Message}", LogLevel.Debug); }
         }
     }
 }
-

@@ -1,35 +1,31 @@
 using System.Windows;
+using MessageBox = System.Windows.MessageBox;
 
 namespace FTP_Tool
 {
     public partial class MainWindow
     {
-        // Called from App to request application shutdown in fatal situations
+        /// <summary>
+        /// Called from <see cref="App"/> to request application shutdown in fatal
+        /// situations. Cancels monitoring without blocking the UI thread, shows
+        /// a modal message, then shuts down.
+        /// </summary>
         public void RequestShutdown(string message)
         {
-            try
-            {
-                StopMonitoring("Shutting down due to fatal error");
-            }
-            catch { }
+            // Don't await — RequestShutdown is the terminal step and we don't
+            // want a slow FTP cancel to delay the user-facing error dialog.
+            _ = StopMonitoringAsync("Shutting down due to fatal error");
 
-            try
-            {
-                System.Windows.MessageBox.Show(message, "Application Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-            catch { }
+            try { MessageBox.Show(message, "Application Error", MessageBoxButton.OK, MessageBoxImage.Error); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"RequestShutdown: MessageBox failed: {ex.Message}"); }
 
-            try { System.Windows.Application.Current.Shutdown(); } catch { }
+            try { System.Windows.Application.Current.Shutdown(); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"RequestShutdown: Shutdown failed: {ex.Message}"); }
         }
 
-        private void Window_StateChanged(object sender, EventArgs e)
-        {
-            try
-            {
-                // Do not hide to tray on minimize. Closing behavior (hide to tray when closing) is handled in Window_Closing.
-                // This prevents accidental minimize from sending the app to the tray.
-            }
-            catch { }
-        }
+        // The previous Window_StateChanged had an empty body wrapped in try/catch.
+        // Removed as dead code. If the XAML still references StateChanged, hook up
+        // an empty no-op handler or remove the XAML attribute (we did the latter
+        // in MainWindow.xaml).
     }
 }

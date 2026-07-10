@@ -4,7 +4,7 @@
         xmlns:models="clr-namespace:FTP_Tool.Models"
         xmlns:local="clr-namespace:FTP_Tool"
         Title="FTP File Monitor - Linux to Windows" Height="700" Width="1200" MinWidth="900" MinHeight="600"
-        FontFamily="Segoe UI" Background="{DynamicResource PrimaryBackgroundBrush}" StateChanged="Window_StateChanged"
+        FontFamily="Segoe UI" Background="{DynamicResource PrimaryBackgroundBrush}"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
 
@@ -753,16 +753,16 @@
                                         <TextBlock Text="Schedule Mode" Style="{StaticResource LabelText}" FontWeight="SemiBold" Margin="0,0,0,12"/>
                                         
                                         <!-- Mode 1: 24/7 - ignores both days and hours -->
-                                        <Border Background="{DynamicResource WarningBrush}" BorderBrush="{DynamicResource WarningBrush}" BorderThickness="2" CornerRadius="6" Padding="14" Margin="0,0,0,12">
+                                        <Border Background="{DynamicResource StatusInfoBackgroundBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2" CornerRadius="6" Padding="14" Margin="0,0,0,12">
                                             <StackPanel>
-                                                <CheckBox x:Name="chkAlertAlways" FontWeight="SemiBold" FontSize="14">
+                                                <CheckBox x:Name="chkAlertAlways" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource PrimaryTextBrush}">
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="🌍" Margin="0,0,8,0" FontSize="16"/>
-                                                        <TextBlock Text="24/7 Mode — Always send alerts" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="24/7 Mode — Always send alerts" VerticalAlignment="Center" Foreground="{DynamicResource PrimaryTextBrush}"/>
                                                     </StackPanel>
                                                 </CheckBox>
                                                 <TextBlock Text="Alerts will be sent every day, all hours. All schedule settings below are ignored." 
-                                                           FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="28,6,0,0" TextWrapping="Wrap"/>
+                                                           FontSize="11" Foreground="{DynamicResource PrimaryTextBrush}" Margin="28,6,0,0" TextWrapping="Wrap"/>
                                             </StackPanel>
                                         </Border>
 

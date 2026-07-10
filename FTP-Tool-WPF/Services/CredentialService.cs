@@ -14,7 +14,7 @@ namespace FTP_Tool.Services
             return $"FTP-Tool:{category}:{host}:{username}";
         }
 
-        public void Save(string host, string username, string password, string category = "ftp")
+        public static void Save(string host, string username, string password, string category = "ftp")
         {
             // Validate parameters
             if (string.IsNullOrEmpty(category))
@@ -91,7 +91,7 @@ namespace FTP_Tool.Services
             }
         }
 
-        public (string Username, string Password)? Load(string host, string username, string category = "ftp")
+        public static (string Username, string Password)? Load(string host, string username, string category = "ftp")
         {
             // Validate parameters
             if (string.IsNullOrEmpty(category))
@@ -183,7 +183,7 @@ namespace FTP_Tool.Services
             return null;
         }
 
-        private bool TryReadCredential(string target, out (string Username, string Password)? result)
+        private static bool TryReadCredential(string target, out (string Username, string Password)? result)
         {
             result = null;
             if (NativeMethods.CredRead(target, NativeMethods.CredentialType.Generic, 0, out var credPtr))
@@ -217,7 +217,7 @@ namespace FTP_Tool.Services
             return false;
         }
 
-        public void Delete(string host, string username, string category = "ftp")
+        public static void Delete(string host, string username, string category = "ftp")
         {
             // Validate parameters
             if (string.IsNullOrEmpty(category))
@@ -244,7 +244,7 @@ namespace FTP_Tool.Services
         }
 
         // List saved credentials for the UI - now supports filtering by category or listing all
-        public (string Category, string Host, string Username)[] ListSavedCredentials(string? category = null)
+        public static (string Category, string Host, string Username)[] ListSavedCredentials(string? category = null)
         {
             var result = new List<(string Category, string Host, string Username)>();
             try
@@ -291,7 +291,7 @@ namespace FTP_Tool.Services
         }
 
         // Helper method to get all categories
-        public string[] GetAvailableCategories()
+        public static string[] GetAvailableCategories()
         {
             var categories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             try

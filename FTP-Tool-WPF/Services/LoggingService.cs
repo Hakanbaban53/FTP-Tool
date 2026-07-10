@@ -3,6 +3,15 @@ using Serilog.Events;
 
 namespace FTP_Tool.Services
 {
+    /// <summary>
+    /// Wraps Serilog and exposes a simple <see cref="Log(FTP_Tool.LogLevel, string)"/> API.
+    /// </summary>
+    /// <remarks>
+    /// The settings snapshot parameter on <see cref="Log(FTP_Tool.Models.AppSettings, FTP_Tool.LogLevel, string)"/>
+    /// has been removed — it was never used. The current minimum level is fixed at
+    /// <see cref="ApplySettings(string, Models.AppSettings?)"/> time and the caller
+    /// (<c>MainWindow.Log</c>) is responsible for the higher-level UI filter.
+    /// </remarks>
     public class LoggingService : IDisposable
     {
         private ILogger? _logger;
@@ -27,13 +36,16 @@ namespace FTP_Tool.Services
                 var retention = Math.Max(1, settings?.LogRetentionDays ?? 30);
 
                 // dispose existing logger if any
-                try { (_logger as IDisposable)?.Dispose(); } catch { }
+                try { (_logger as IDisposable)?.Dispose(); }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"LoggingService: disposing previous logger failed: {ex.Message}"); }
 
                 if (_enabled)
                 {
                     var cfg = new LoggerConfiguration()
                         .MinimumLevel.Is(minLevel);
 
+                    // Serilog's async sink is fine; if it fails (e.g., path locked)
+                    // fall back to synchronous writes so we still get logs.
                     try
                     {
                         cfg = cfg.WriteTo.Async(a => a.File(
@@ -42,8 +54,9 @@ namespace FTP_Tool.Services
                             retainedFileCountLimit: retention,
                             outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss}] [{Level}] {Message}{NewLine}"));
                     }
-                    catch
+                    catch (Exception ex)
                     {
+                        System.Diagnostics.Trace.TraceWarning($"LoggingService: async sink init failed, falling back to sync: {ex.Message}");
                         cfg = cfg.WriteTo.File(
                             path: filePath,
                             rollingInterval: RollingInterval.Day,
@@ -55,54 +68,47 @@ namespace FTP_Tool.Services
                 }
                 else
                 {
-                    _logger = new LoggerConfiguration()
-                        .MinimumLevel.Is(minLevel)
-                        .CreateLogger();
+                    _logger = null;
                 }
             }
         }
 
-        public void Log(Models.AppSettings settings, FTP_Tool.LogLevel level, string message)
+        public void Log(FTP_Tool.LogLevel level, string message)
         {
-            // if logging disabled, no-op
-            if (!_enabled) return;
-
-            var ev = level switch
+            // Snapshot the logger under the lock so a concurrent ApplySettings()
+            // cannot dispose it while we are mid-call.
+            ILogger? logger;
+            lock (_sync)
             {
-                FTP_Tool.LogLevel.Debug => LogEventLevel.Debug,
-                FTP_Tool.LogLevel.Info => LogEventLevel.Information,
-                FTP_Tool.LogLevel.Warning => LogEventLevel.Warning,
-                FTP_Tool.LogLevel.Error => LogEventLevel.Error,
-                _ => LogEventLevel.Information
-            };
+                if (!_enabled) return;
+                logger = _logger;
+            }
 
+            if (logger == null) return;
+
+            var ev = MapLevel(level);
             try
             {
-                // logger may be null if not configured
-                _logger?.Write(ev, message);
+                logger.Write(ev, message);
             }
-            catch
+            catch (Exception ex)
             {
-                // swallow logging exceptions
+                // Logging should never bring down the app.
+                System.Diagnostics.Trace.TraceWarning($"LoggingService.Write failed: {ex.Message}");
             }
         }
 
-        public bool ShouldLog(Models.AppSettings settings, FTP_Tool.LogLevel level)
+        // Back-compat: keep the old signature so MainWindow.xaml.cs callers compile
+        // without forcing a wider refactor. The settings parameter is ignored.
+        public void Log(Models.AppSettings settings, FTP_Tool.LogLevel level, string message) => Log(level, message);
+
+        public static bool ShouldLog(Models.AppSettings? settings, FTP_Tool.LogLevel level)
         {
             var min = MapLevel(settings?.MinimumLogLevel);
-            var ev = level switch
-            {
-                FTP_Tool.LogLevel.Debug => LogEventLevel.Debug,
-                FTP_Tool.LogLevel.Info => LogEventLevel.Information,
-                FTP_Tool.LogLevel.Warning => LogEventLevel.Warning,
-                FTP_Tool.LogLevel.Error => LogEventLevel.Error,
-                _ => LogEventLevel.Information
-            };
-
-            return ev >= min;
+            return MapLevel(level) >= min;
         }
 
-        private LogEventLevel MapLevel(string? s)
+        private static LogEventLevel MapLevel(string? s)
         {
             if (string.IsNullOrWhiteSpace(s)) return LogEventLevel.Information;
             return s.Trim().ToLowerInvariant() switch
@@ -115,11 +121,21 @@ namespace FTP_Tool.Services
             };
         }
 
+        private static LogEventLevel MapLevel(FTP_Tool.LogLevel level) => level switch
+        {
+            FTP_Tool.LogLevel.Debug => LogEventLevel.Debug,
+            FTP_Tool.LogLevel.Info => LogEventLevel.Information,
+            FTP_Tool.LogLevel.Warning => LogEventLevel.Warning,
+            FTP_Tool.LogLevel.Error => LogEventLevel.Error,
+            _ => LogEventLevel.Information,
+        };
+
         public void Dispose()
         {
             lock (_sync)
             {
-                try { (_logger as IDisposable)?.Dispose(); } catch { }
+                try { (_logger as IDisposable)?.Dispose(); }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"LoggingService.Dispose failed: {ex.Message}"); }
                 _logger = null;
             }
         }

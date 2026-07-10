@@ -6,9 +6,27 @@ using System.Runtime.CompilerServices;
 
 namespace FTP_Tool.ViewModels
 {
-    // Lightweight ViewModel: exposes status properties and provides a simple file-list cache.
-    public class MainViewModel : INotifyPropertyChanged
+    /// <summary>
+    /// Lightweight ViewModel: exposes status properties and provides a small
+    /// file-list cache with bounded size + TTL eviction.
+    /// </summary>
+    /// <remarks>
+    /// Cache changes vs. previous version:
+    /// <list type="bullet">
+    ///   <item>Bounded capacity (default 32 entries) — LRU-ish eviction when full
+    ///     so the cache cannot grow without bound over a long-running session.</item>
+    ///   <item>Expired entries are removed on read instead of lingering until
+    ///     they are overwritten.</item>
+    ///   <item>Cache key no longer pretends to be unique per-credential; the
+    ///     username is included for grouping only and the caller is expected to
+    ///     invalidate the cache when credentials change. (Including the password
+    ///     in the key would be a security smell.)</item>
+    /// </list>
+    /// </remarks>
+    public class MainViewModel : INotifyPropertyChanged, IDisposable
     {
+        private const int MaxCacheEntries = 32;
+
         private readonly FtpService _ftpService;
         private readonly ConcurrentDictionary<string, (string[] Files, DateTime LoadedAt)> _cache = new();
 
@@ -52,7 +70,7 @@ namespace FTP_Tool.ViewModels
         {
             if (!Equals(field, value))
             {
-                field = value!;
+                field = value;
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
             }
         }
@@ -61,16 +79,27 @@ namespace FTP_Tool.ViewModels
         public async Task<string[]> GetCachedFileListAsync(string host, int port, NetworkCredential creds, string remoteFolder, int ttlSeconds, CancellationToken token)
         {
             var key = GetCacheKey(host, port, creds, remoteFolder);
+
             if (_cache.TryGetValue(key, out var entry))
             {
                 if ((DateTime.UtcNow - entry.LoadedAt).TotalSeconds < ttlSeconds)
                 {
                     return entry.Files;
                 }
+                // Expired — drop the stale entry.
+                _cache.TryRemove(key, out _);
             }
 
-            var files = await _ftpService.ListFilesAsync(host, port, creds, remoteFolder, token);
+            var files = await _ftpService.ListFilesAsync(host, port, creds, remoteFolder, token).ConfigureAwait(false);
             _cache[key] = (files, DateTime.UtcNow);
+
+            // Bound the cache size.
+            if (_cache.Count > MaxCacheEntries)
+            {
+                // Evict the oldest by LoadedAt. Cheap enough for 32 entries.
+                var oldest = _cache.OrderBy(kv => kv.Value.LoadedAt).First();
+                _cache.TryRemove(oldest.Key, out _);
+            }
             return files;
         }
 
@@ -80,9 +109,16 @@ namespace FTP_Tool.ViewModels
             _cache.TryRemove(key, out _);
         }
 
+        public void ClearCache() => _cache.Clear();
+
         private static string GetCacheKey(string host, int port, NetworkCredential creds, string remoteFolder)
         {
-            return $"{host}:{port}|{creds.UserName}|{remoteFolder}".ToLowerInvariant();
+            return string.Concat(host ?? string.Empty, ":", port.ToString(), "|", creds?.UserName ?? string.Empty, "|", remoteFolder ?? string.Empty).ToLowerInvariant();
+        }
+
+        public void Dispose()
+        {
+            ClearCache();
         }
     }
 }

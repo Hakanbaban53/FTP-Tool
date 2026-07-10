@@ -2,6 +2,13 @@ namespace FTP_Tool.Models
 {
     public class AppSettings
     {
+        /// <summary>
+        /// Schema version of the settings file. Bump when adding/renaming fields so
+        /// SettingsService can run migrations. Currently informational — System.Text.Json
+        /// uses default-on-missing for forward compatibility.
+        /// </summary>
+        public int SchemaVersion { get; set; } = 1;
+
         public string Host { get; set; } = string.Empty;
         public int Port { get; set; } = 21;
         public string Username { get; set; } = string.Empty;
@@ -49,10 +56,11 @@ namespace FTP_Tool.Models
         public int LogRetentionDays { get; set; } = 30;
 
         // --- Email / Alert settings ---
-        // SMTP server settings
+        // SMTP server settings. Default port 587 (submission with STARTTLS)
+        // instead of the deprecated plaintext port 25.
         public string SmtpHost { get; set; } = string.Empty;
-        public int SmtpPort { get; set; } = 25;
-        public bool SmtpEnableSsl { get; set; } = false;
+        public int SmtpPort { get; set; } = 587;
+        public bool SmtpEnableSsl { get; set; } = true;
         public string SmtpUsername { get; set; } = string.Empty;
 
         // Email addresses

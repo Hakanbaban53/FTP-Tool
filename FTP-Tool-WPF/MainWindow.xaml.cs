@@ -1,138 +1,190 @@
-﻿using FTP_Tool.Models;
+using FTP_Tool.Models;
 using FTP_Tool.Services;
 using FTP_Tool.ViewModels;
 using Microsoft.Extensions.Logging;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
+using MessageBox = System.Windows.MessageBox;
 
 namespace FTP_Tool
 {
-    public partial class MainWindow : Window
+    /// <summary>
+    /// Main window code-behind. Split across several partial files:
+    /// <list type="bullet">
+    ///   <item><see cref="WindowLifecycle"/> — Loaded/Closing, settings load, autostart</item>
+    ///   <item><see cref="EventHandlers"/> — button click handlers, sidebar animations</item>
+    ///   <item><see cref="Monitoring"/> — monitoring loop, alert threshold evaluation</item>
+    ///   <item><see cref="Logging"/> — UI log buffering, level filtering</item>
+    ///   <item><see cref="Tray"/> — system tray icon and context menu</item>
+    ///   <item><see cref="Helpers"/> — input validation, page navigation</item>
+    ///   <item><see cref="UIHelpers"/> — sidebar/brush helpers</item>
+    ///   <item><see cref="PublicApi"/> — shutdown requests from <see cref="App"/></item>
+    /// </list>
+    /// Implements <see cref="IDisposable"/> so CA1001 is satisfied — the actual
+    /// disposal happens in <see cref="WindowLifecycle.MainWindow_ClosingAsync"/>
+    /// (tray icon, logging service, FTP service) but the analyzer needs the
+    /// interface on the type to prove it.
+    /// </summary>
+    public partial class MainWindow : Window, IDisposable
     {
+        // Cancellation token source for the monitoring loop. Lifecycle is owned by
+        // BtnStart_Click + StopMonitoring; both use Interlocked.Exchange for safety.
         private CancellationTokenSource? _cts;
-        private int _downloadedCount = 0;
+        private int _downloadedCount;
 
-        // Monitoring statistics
-        private int _totalFilesMonitored = 0;
-        private int _currentFilesInRemote = 0;
-        private int _errorCount = 0;
+        // Monitoring statistics — mutated from UI and background threads.
+        // Use Interlocked helpers when touching these from background code.
+        private int _totalFilesMonitored;
+        private int _currentFilesInRemote;
+        private int _errorCount;
         private DateTime _lastSuccessfulCheck = DateTime.MinValue;
 
         private readonly FtpService _ftpService;
-        private readonly SettingsService _settings_service;
+        private readonly SettingsService _settingsService;
         private readonly CredentialService _credentialService;
 
         private AppSettings _settings = new();
 
-        private readonly MainViewModel _viewModel;
-        private bool _isLoaded = false; // track whether initial load completed
+        // Track whether the initial Loaded pass completed. Used by ShowPage to
+        // decide whether to animate page transitions.
+        private bool _isLoaded;
 
         private readonly string _logFilePath;
-        private readonly object _logFileLock = new();
 
         // threshold width below which sidebar becomes floating
-        private const double SidebarCollapseWidth = 1000; // adjust as needed
+        private const double SidebarCollapseWidth = 1000;
 
-        private LoggingService? _logging_service;
-
-        // Monitoring service (injected)
-        private readonly MonitoringService _monitoringService;
+        private LoggingService? _loggingService;
 
         // Tray icon
         private NotifyIcon? _trayIcon;
 
         // suppress hide-to-tray when performing real exit from tray
-        private bool _suppressHideOnClose = false;
+        private bool _suppressHideOnClose;
 
         // expose collection for XAML binding
         public ObservableCollection<LogEntry> DisplayedLogEntriesPublic => _displayedLogEntries;
 
-        // Email service
+        // Email service — created lazily. Lock-guarded because MaybeSendNoDownloadAlertAsync
+        // (background) and the test buttons (UI) both touch it.
         private EmailService? _emailService;
+        private readonly object _emailServiceLock = new();
 
         // ILogger for structured logging
         private readonly ILogger<MainWindow>? _logger;
 
-        // Constructor now uses DI
-        public MainWindow(FtpService ftpService, SettingsService settingsService, CredentialService credentialService, MonitoringService monitoringService, ILogger<MainWindow> logger)
+        // Constructor uses DI. Note: MonitoringService is a static utility class
+        // and is therefore NOT injected — callers invoke its static methods directly.
+        public MainWindow(FtpService ftpService, SettingsService settingsService, CredentialService credentialService, ILogger<MainWindow> logger)
         {
             InitializeComponent();
 
             _ftpService = ftpService ?? throw new ArgumentNullException(nameof(ftpService));
-            _settings_service = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
+            _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
             _credentialService = credentialService ?? throw new ArgumentNullException(nameof(credentialService));
-            _monitoringService = monitoringService ?? throw new ArgumentNullException(nameof(monitoringService));
             _logger = logger;
 
-            _viewModel = new MainViewModel(_ftpService);
-            DataContext = this; // set to this so XAML can bind to _displayedLogEntriesPublic
+            DataContext = this; // XAML binds to DisplayedLogEntriesPublic on `this`
 
             // initial UI state
             UpdateUiState(false);
 
             // wire lifetime events (implemented in partial files)
             Loaded += MainWindow_Loaded;
-            Closing += Window_Closing; // lightweight handler moved to partial
+            Closing += Window_Closing;
             SizeChanged += MainWindow_SizeChanged;
 
             // prepare directories for logs
             var baseDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FTP_Tool");
             var logDir = Path.Combine(baseDir, "logs");
-            try { Directory.CreateDirectory(logDir); } catch { }
+            try { Directory.CreateDirectory(logDir); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"MainWindow: could not create log dir '{logDir}': {ex.Message}"); }
 
             // Use a dated log filename (daily) so logs are separated per day
             var datedName = $"activity-{DateTime.Now:yyyy-MM-dd}.log";
             _logFilePath = Path.Combine(logDir, datedName);
 
             // initialize tray and other platform-specific bits
-            try { InitializeTray(); } catch { }
+            try { InitializeTray(); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"MainWindow: InitializeTray failed: {ex.Message}"); }
 
             // Try to instantiate logging service eagerly (will be re-applied on load with settings)
             try
             {
-                _logging_service = new LoggingService(_logFilePath, _settings);
+                _loggingService = new LoggingService(_logFilePath, _settings);
             }
-            catch { }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"MainWindow: LoggingService init failed: {ex.Message}"); }
+        }
+
+        /// <summary>
+        /// Persist current SMTP settings from the UI to disk and credential store.
+        /// Shared by <see cref="SendTestEmailAsync"/> and <see cref="BtnTestAlert_Click"/>.
+        /// </summary>
+        private async Task PersistSmtpSettingsFromUiAsync()
+        {
+            _settings.SmtpHost = txtSmtpHost.Text.Trim();
+            _settings.SmtpPort = int.TryParse(txtSmtpPort.Text, out var p) ? p : 587;
+            _settings.SmtpEnableSsl = chkSmtpSsl.IsChecked == true;
+            _settings.SmtpUsername = txtSmtpUser.Text.Trim();
+
+            // store smtp password securely
+            try
+            {
+                Services.CredentialService.Save(_settings.SmtpHost ?? string.Empty, _settings.SmtpUsername ?? string.Empty, txtSmtpPass.Password ?? string.Empty, "smtp");
+            }
+            catch (Exception ex)
+            {
+                Log($"Failed to save SMTP credential: {ex.Message}", LogLevel.Warning);
+            }
+
+            _settings.EmailFrom = txtEmailFrom.Text.Trim();
+
+            try
+            {
+                var recips = lstEmailRecipients.Items
+                    .Cast<object>()
+                    .Select(o => o?.ToString())
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .ToArray()!;
+                _settings.EmailRecipients = string.Join(";", recips);
+            }
+            catch (Exception ex)
+            {
+                Log($"Failed to gather recipients: {ex.Message}", LogLevel.Debug);
+                _settings.EmailRecipients = string.Empty;
+            }
+
+            _settings.AlertThresholdMinutes = int.TryParse(txtAlertThreshold.Text, out var th) ? th : 15;
+
+            await _settingsService.SaveAsync(_settings).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Returns a fresh <see cref="EmailService"/> bound to the current settings.
+        /// Thread-safe so background alert sends and UI test clicks can coexist.
+        /// </summary>
+        private EmailService GetEmailService()
+        {
+            lock (_emailServiceLock)
+            {
+                _emailService ??= new EmailService(_settings, _credentialService);
+                return _emailService;
+            }
         }
 
         private async Task SendTestEmailAsync()
         {
             try
             {
-                // persist settings and save SMTP credential
+                await PersistSmtpSettingsFromUiAsync().ConfigureAwait(false);
+
+                var svc = GetEmailService();
                 try
                 {
-                    _settings.SmtpHost = txtSmtpHost.Text.Trim();
-                    _settings.SmtpPort = int.TryParse(txtSmtpPort.Text, out var p) ? p : 25;
-                    _settings.SmtpEnableSsl = chkSmtpSsl.IsChecked == true;
-                    _settings.SmtpUsername = txtSmtpUser.Text.Trim();
-                    // store smtp password securely
-                    try { _credentialService.Save(_settings.SmtpHost ?? string.Empty, _settings.SmtpUsername ?? string.Empty, txtSmtpPass.Password ?? string.Empty, "smtp"); } catch { }
-
-                    _settings.EmailFrom = txtEmailFrom.Text.Trim();
-                    // gather recipients from listbox
-                    try
-                    {
-                        var recips = lstEmailRecipients.Items.Cast<object>().Select(o => o.ToString()).Where(s => !string.IsNullOrWhiteSpace(s)).ToArray();
-                        _settings.EmailRecipients = string.Join(";", recips);
-                    }
-                    catch { _settings.EmailRecipients = string.Empty; }
-
-                    // weekdays persisted separately via PersistWeekdays called on checkbox changes
-                    _settings.AlertThresholdMinutes = int.TryParse(txtAlertThreshold.Text, out var th) ? th : 15;
-
-                    await _settings_service.SaveAsync(_settings);
-                }
-                catch { }
-
-                // create email service lazily
-                try
-                {
-                    _emailService = new EmailService(_settings, _credentialService);
-                    await _emailService.SendTestEmailAsync();
+                    await svc.SendTestEmailAsync().ConfigureAwait(false);
                     Log("Test email sent successfully.", LogLevel.Info);
-                    global::System.Windows.MessageBox.Show("Test email sent.", "Email", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show("Test email sent.", "Email", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 catch (Exception ex)
                 {
@@ -151,40 +203,36 @@ namespace FTP_Tool
         {
             try
             {
-                // persist settings and save SMTP credential
-                try
-                {
-                    _settings.SmtpHost = txtSmtpHost.Text.Trim();
-                    _settings.SmtpPort = int.TryParse(txtSmtpPort.Text, out var p) ? p : 25;
-                    _settings.SmtpEnableSsl = chkSmtpSsl.IsChecked == true;
-                    _settings.SmtpUsername = txtSmtpUser.Text.Trim();
-                    try { _credentialService.Save(_settings.SmtpHost ?? string.Empty, _settings.SmtpUsername ?? string.Empty, txtSmtpPass.Password ?? string.Empty, "smtp"); } catch { }
+                await PersistSmtpSettingsFromUiAsync().ConfigureAwait(false);
 
-                    _settings.EmailFrom = txtEmailFrom.Text.Trim();
-                    try
-                    {
-                        var recips = lstEmailRecipients.Items.Cast<object>().Select(o => o.ToString()).Where(s => !string.IsNullOrWhiteSpace(s)).ToArray();
-                        _settings.EmailRecipients = string.Join(";", recips);
-                    }
-                    catch { _settings.EmailRecipients = string.Empty; }
-
-                    await _settings_service.SaveAsync(_settings);
-                }
-                catch { }
-
-                // create service if needed
-                _emailService ??= new EmailService(_settings, _credentialService);
-
-                // send a simple alert email
-                await _emailService.SendEmailAsync("FTP Monitor - Alert (test)", "This is a simulated alert from FTP Monitor (test). Please ignore.");
+                var svc = GetEmailService();
+                await svc.SendEmailAsync("FTP Monitor - Alert (test)", "This is a simulated alert from FTP Monitor (test). Please ignore.").ConfigureAwait(false);
                 Log("Test alert email sent.", LogLevel.Info);
-                global::System.Windows.MessageBox.Show("Test alert sent.", "Email", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show("Test alert sent.", "Email", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
                 Log($"Test alert failed: {ex.Message}", LogLevel.Error);
-                global::System.Windows.MessageBox.Show($"Failed to send test alert: {ex.Message}", "Email Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"Failed to send test alert: {ex.Message}", "Email Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }
+        }
+
+        /// <summary>
+        /// Synchronous disposal for CA1001 compliance. The full async cleanup
+        /// (settings save, FTP disconnect, monitoring cancellation) happens in
+        /// <see cref="WindowLifecycle.MainWindow_ClosingAsync"/>. This method
+        /// only handles the resources that are safe to dispose synchronously
+        /// (tray icon + GDI handles, logging service). It is idempotent.
+        /// </summary>
+        private bool _disposed;
+        void IDisposable.Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            try { DisposeTray(); } catch { }
+            try { _loggingService?.Dispose(); } catch { }
+            try { _ftpService?.Dispose(); } catch { }
+            GC.SuppressFinalize(this);
         }
     }
 }

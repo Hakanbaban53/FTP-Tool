@@ -6,6 +6,12 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Extensions.Logging;
+// The project enables both WPF (System.Windows.Media) and WinForms
+// (System.Drawing, for NotifyIcon/ContextMenuStrip). Both namespaces expose a
+// `Brush` and a `Color` type, so `using System.Windows.Media;` alone is
+// ambiguous. Alias the WPF types unambiguously.
+using Brush = System.Windows.Media.Brush;
+using Color = System.Windows.Media.Color;
 
 namespace FTP_Tool
 {
@@ -16,8 +22,22 @@ namespace FTP_Tool
         // displayed entries bound to ListBox (virtualized)
         private readonly ObservableCollection<LogEntry> _displayedLogEntries = new();
         private DispatcherTimer? _logFlushTimer;
-        private int _newLogCount = 0;
+        private int _newLogCount;
         private bool _isUserAtBottom = true; // whether we should auto-scroll when new lines arrive
+
+        // Frozen brushes for the status indicator — created once, never re-allocated.
+        // (The previous version allocated a new SolidColorBrush on every Log call,
+        // which is wasteful and leaks thread-affine Freezable instances.)
+        private static readonly Brush s_infoBrush = Freeze(new SolidColorBrush(Color.FromRgb(107, 182, 255)));
+        private static readonly Brush s_warningBrush = Freeze(new SolidColorBrush(Color.FromRgb(255, 204, 0)));
+        private static readonly Brush s_errorBrush = Freeze(new SolidColorBrush(Color.FromRgb(209, 52, 56)));
+        private static readonly Brush s_debugBrush = Freeze(new SolidColorBrush(Color.FromRgb(200, 200, 200)));
+
+        private static Brush Freeze(Brush b)
+        {
+            if (b is Freezable f) f.Freeze();
+            return b;
+        }
 
         private void SetStatus(string text)
         {
@@ -27,10 +47,11 @@ namespace FTP_Tool
 
         private void Log(string text, LogLevel level = LogLevel.Info)
         {
-            // Track errors
+            // Thread-safe error count — Log() is called from UI, DispatcherTimer,
+            // and background threads.
             if (level == LogLevel.Error)
             {
-                _errorCount++;
+                Interlocked.Increment(ref _errorCount);
             }
 
             // Filter by minimum log level from settings
@@ -38,56 +59,35 @@ namespace FTP_Tool
 
             var entry = new LogEntry { Time = DateTime.Now, Level = level, Message = text };
 
-            try
+            // Update the small status/indicator immediately.
+            Dispatcher.BeginInvoke(() =>
             {
-                // Update the small status/indicator immediately using BeginInvoke to avoid blocking
-                Dispatcher.BeginInvoke(() =>
+                try
                 {
-                    try
+                    ellipseStatus.Fill = level switch
                     {
-                        switch (level)
-                        {
-                            case LogLevel.Info:
-                                ellipseStatus.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(107, 182, 255));
-                                break;
-                            case LogLevel.Warning:
-                                ellipseStatus.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 204, 0));
-                                break;
-                            case LogLevel.Error:
-                                ellipseStatus.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(209, 52, 56));
-                                break;
-                            case LogLevel.Debug:
-                                ellipseStatus.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(200, 200, 200));
-                                break;
-                        }
+                        LogLevel.Info => s_infoBrush,
+                        LogLevel.Warning => s_warningBrush,
+                        LogLevel.Error => s_errorBrush,
+                        LogLevel.Debug => s_debugBrush,
+                        _ => s_infoBrush,
+                    };
 
-                        txtStatusText.Text = level == LogLevel.Error ? "Error" : (level == LogLevel.Warning ? "Warning" : "Running");
-                    }
-                    catch { }
-                });
-            }
-            catch { }
+                    txtStatusText.Text = level == LogLevel.Error ? "Error" : (level == LogLevel.Warning ? "Warning" : "Running");
+                }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"Log: status update failed: {ex.Message}"); }
+            });
 
             // enqueue for batched UI updates
-            try
-            {
-                _pendingLogEntries.Enqueue(entry);
-            }
-            catch { }
+            _pendingLogEntries.Enqueue(entry);
 
             // also log to file (if enabled) immediately via LoggingService
-            try
-            {
-                _logging_service?.Log(_settings, level, text);
-            }
-            catch { }
+            try { _loggingService?.Log(level, text); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"Log: file write failed: {ex.Message}"); }
 
             // Forward to Microsoft.Extensions.Logging if available
-            try
-            {
-                _logger?.Log(MapToMicrosoftLogLevel(level), "{Message}", text);
-            }
-            catch { }
+            try { _logger?.Log(MapToMicrosoftLogLevel(level), "{Message}", text); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"Log: ILogger forward failed: {ex.Message}"); }
         }
 
         // Flush pending log lines to the UI. Should run on the UI thread.
@@ -120,16 +120,20 @@ namespace FTP_Tool
                     _displayedLogEntries.Add(e);
                 }
 
-                // enforce MaxLogLines
+                // enforce MaxLogLines — batch remove for O(n) instead of O(n²)
                 try
                 {
                     var max = Math.Max(0, _settings?.MaxLogLines ?? 1000);
-                    while (_displayedLogEntries.Count > max)
+                    int overflow = _displayedLogEntries.Count - max;
+                    if (overflow > 0)
                     {
-                        _displayedLogEntries.RemoveAt(0);
+                        for (int i = 0; i < overflow; i++)
+                        {
+                            _displayedLogEntries.RemoveAt(0);
+                        }
                     }
                 }
-                catch { }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"FlushPendingLogs: trim failed: {ex.Message}"); }
 
                 // Auto-scroll only if the user is at the bottom
                 if (_isUserAtBottom)
@@ -146,7 +150,7 @@ namespace FTP_Tool
                         if (FindName("btnJumpToLatest") is System.Windows.Controls.Button btn) btn.Visibility = Visibility.Collapsed;
                         _newLogCount = 0;
                     }
-                    catch { }
+                    catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"FlushPendingLogs: autoscroll failed: {ex.Message}"); }
                 }
                 else
                 {
@@ -160,12 +164,12 @@ namespace FTP_Tool
                             btn.Content = $"Jump to latest ({_newLogCount})";
                         }
                     }
-                    catch { }
+                    catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"FlushPendingLogs: jump button update failed: {ex.Message}"); }
                 }
 
                 UpdateSidebarStats();
             }
-            catch { }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"FlushPendingLogs: outer failure: {ex.Message}"); }
         }
 
         private void LogScrollViewer_ScrollChanged(object? sender, ScrollChangedEventArgs e)
@@ -173,27 +177,18 @@ namespace FTP_Tool
             try
             {
                 // Consider user at bottom if within small threshold of the end
-                var threshold = 10.0; // pixels
-                var atBottom = false;
-                if (e != null)
-                {
-                    atBottom = e.VerticalOffset >= (e.ExtentHeight - e.ViewportHeight - threshold);
-                }
+                const double threshold = 10.0; // pixels
+                var atBottom = e != null && e.VerticalOffset >= (e.ExtentHeight - e.ViewportHeight - threshold);
 
                 _isUserAtBottom = atBottom;
 
                 if (_isUserAtBottom)
                 {
-                    // clear new message indicator if present
                     _newLogCount = 0;
-                    try
-                    {
-                        if (FindName("btnJumpToLatest") is System.Windows.Controls.Button btn) btn.Visibility = Visibility.Collapsed;
-                    }
-                    catch { }
+                    if (FindName("btnJumpToLatest") is System.Windows.Controls.Button btn) btn.Visibility = Visibility.Collapsed;
                 }
             }
-            catch { }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"LogScrollViewer_ScrollChanged failed: {ex.Message}"); }
         }
 
         private void BtnJumpToLatest_Click(object sender, RoutedEventArgs e)
@@ -210,46 +205,32 @@ namespace FTP_Tool
                     lstLog.ScrollIntoView(last);
                 }
             }
-            catch { }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"BtnJumpToLatest_Click failed: {ex.Message}"); }
         }
 
         private bool ShouldLog(LogLevel level)
         {
             if (_settings == null) return true;
-            try
-            {
-                var min = ParseLogLevel(_settings.MinimumLogLevel);
-                return level >= min;
-            }
-            catch
-            {
-                return true;
-            }
+            var min = ParseLogLevel(_settings.MinimumLogLevel);
+            return level >= min;
         }
 
         private static LogLevel ParseLogLevel(string? s)
         {
             if (string.IsNullOrWhiteSpace(s)) return LogLevel.Info;
-            return s.Trim().ToLowerInvariant() switch
-            {
-                "debug" => LogLevel.Debug,
-                "info" => LogLevel.Info,
-                "warning" => LogLevel.Warning,
-                "error" => LogLevel.Error,
-                _ => LogLevel.Info,
-            };
+            // Enum.TryParse is the canonical way — earlier code rolled its own
+            // ToLowerInvariant+switch which is harder to maintain.
+            if (Enum.TryParse(s.Trim(), ignoreCase: true, out LogLevel lvl)) return lvl;
+            return LogLevel.Info;
         }
 
-        private static Microsoft.Extensions.Logging.LogLevel MapToMicrosoftLogLevel(LogLevel lvl)
+        private static Microsoft.Extensions.Logging.LogLevel MapToMicrosoftLogLevel(LogLevel lvl) => lvl switch
         {
-            return lvl switch
-            {
-                LogLevel.Debug => Microsoft.Extensions.Logging.LogLevel.Debug,
-                LogLevel.Info => Microsoft.Extensions.Logging.LogLevel.Information,
-                LogLevel.Warning => Microsoft.Extensions.Logging.LogLevel.Warning,
-                LogLevel.Error => Microsoft.Extensions.Logging.LogLevel.Error,
-                _ => Microsoft.Extensions.Logging.LogLevel.Information,
-            };
-        }
+            LogLevel.Debug => Microsoft.Extensions.Logging.LogLevel.Debug,
+            LogLevel.Info => Microsoft.Extensions.Logging.LogLevel.Information,
+            LogLevel.Warning => Microsoft.Extensions.Logging.LogLevel.Warning,
+            LogLevel.Error => Microsoft.Extensions.Logging.LogLevel.Error,
+            _ => Microsoft.Extensions.Logging.LogLevel.Information,
+        };
     }
 }

@@ -1,18 +1,28 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows;
 using Microsoft.Win32;
 
 namespace FTP_Tool.Services
 {
+    /// <summary>
+    /// Applies Light/Dark/System themes to the WPF application resources.
+    /// </summary>
+    /// <remarks>
+    /// Made static intentionally — it just swaps entries in
+    /// <see cref="System.Windows.Application.Resources"/>. The
+    /// <see cref="SystemEvents.UserPreferenceChanged"/> subscription is now
+    /// filtered to <see cref="UserPreferenceCategory.Color"/> only (was firing
+    /// on every preference change including mouse/keyboard/power).
+    /// </remarks>
     public static class ThemeService
     {
         public enum Theme { Light, Dark, System }
 
-        private static bool _listeningToSystem = false;
+        private const string LightThemeResource = "Theme/LightTheme.xaml";
+        private const string DarkThemeResource = "Theme/DarkTheme.xaml";
+        private const string RegistryThemesPath = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+        private const string AppsUseLightThemeValue = "AppsUseLightTheme";
+
+        private static bool _listeningToSystem;
         private static UserPreferenceChangedEventHandler? _sysHandler;
 
         public static void ApplyTheme(Theme theme)
@@ -20,30 +30,41 @@ namespace FTP_Tool.Services
             // If requested theme is System we resolve to Light/Dark based on registry
             if (theme == Theme.System)
             {
-                // Start monitoring system theme changes
                 StartSystemThemeMonitoring();
                 theme = GetSystemTheme() == true ? Theme.Light : Theme.Dark;
             }
             else
             {
-                // Stop monitoring when a specific theme is chosen
                 StopSystemThemeMonitoring();
             }
 
-            var mergedDictionaries = System.Windows.Application.Current.Resources.MergedDictionaries;
+            var app = System.Windows.Application.Current;
+            if (app == null) return;
+            var mergedDictionaries = app.Resources.MergedDictionaries;
 
-            // Find and remove any existing theme dictionary to prevent conflicts
-            var oldTheme = mergedDictionaries.FirstOrDefault(d =>
-                d.Source != null && (d.Source.OriginalString.Contains("LightTheme.xaml") || d.Source.OriginalString.Contains("DarkTheme.xaml")));
-
-            if (oldTheme != null)
+            // Remove ALL existing theme dictionaries to prevent accumulation.
+            for (int i = mergedDictionaries.Count - 1; i >= 0; i--)
             {
-                mergedDictionaries.Remove(oldTheme);
+                var d = mergedDictionaries[i];
+                if (d.Source != null &&
+                    (d.Source.OriginalString.Contains("LightTheme.xaml", StringComparison.OrdinalIgnoreCase)
+                     || d.Source.OriginalString.Contains("DarkTheme.xaml", StringComparison.OrdinalIgnoreCase)))
+                {
+                    mergedDictionaries.RemoveAt(i);
+                }
             }
 
-            // Determine the new theme URI and add it to the merged dictionaries
-            string themeUri = theme == Theme.Light ? "Theme/LightTheme.xaml" : "Theme/DarkTheme.xaml";
-            var newTheme = new ResourceDictionary { Source = new Uri(themeUri, UriKind.Relative) };
+            string themeUri = theme == Theme.Light ? LightThemeResource : DarkThemeResource;
+            ResourceDictionary newTheme;
+            try
+            {
+                newTheme = new ResourceDictionary { Source = new Uri(themeUri, UriKind.Relative) };
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError($"ThemeService: failed to load '{themeUri}': {ex.Message}");
+                return;
+            }
             mergedDictionaries.Add(newTheme);
         }
 
@@ -52,11 +73,14 @@ namespace FTP_Tool.Services
             if (_listeningToSystem) return;
             try
             {
-                _sysHandler = new UserPreferenceChangedEventHandler(OnUserPreferenceChanged);
+                _sysHandler = OnUserPreferenceChanged;
                 SystemEvents.UserPreferenceChanged += _sysHandler;
                 _listeningToSystem = true;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning($"ThemeService: could not subscribe to SystemEvents: {ex.Message}");
+            }
         }
 
         private static void StopSystemThemeMonitoring()
@@ -66,22 +90,31 @@ namespace FTP_Tool.Services
             {
                 if (_sysHandler != null) SystemEvents.UserPreferenceChanged -= _sysHandler;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning($"ThemeService: could not unsubscribe from SystemEvents: {ex.Message}");
+            }
             _listeningToSystem = false;
             _sysHandler = null;
         }
 
         private static void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
         {
-            // When user preference changes, re-check the system theme and re-apply
+            // Only react to color/personalization changes; ignore mouse, keyboard, etc.
+            if (e.Category != UserPreferenceCategory.Color) return;
+
             try
             {
                 var isLight = GetSystemTheme();
                 var themeToApply = (isLight == true) ? Theme.Light : Theme.Dark;
-                // Re-apply on UI thread
-                System.Windows.Application.Current.Dispatcher.BeginInvoke(new Action(() => ApplyTheme(themeToApply)));
+                var app = System.Windows.Application.Current;
+                if (app == null) return;
+                app.Dispatcher.BeginInvoke(new Action(() => ApplyTheme(themeToApply)));
             }
-            catch { }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning($"ThemeService.OnUserPreferenceChanged failed: {ex.Message}");
+            }
         }
 
         /// <summary>
@@ -91,14 +124,19 @@ namespace FTP_Tool.Services
         {
             try
             {
-                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
+                using var key = Registry.CurrentUser.OpenSubKey(RegistryThemesPath);
                 if (key == null) return null;
-                var val = key.GetValue("AppsUseLightTheme");
+                var val = key.GetValue(AppsUseLightThemeValue);
+                // AppsUseLightTheme is always REG_DWORD (int) on Windows; the byte
+                // branch in earlier code was dead.
                 if (val is int i) return i != 0;
-                if (val is byte b) return b != 0;
                 return null;
             }
-            catch { return null; }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning($"ThemeService.GetSystemTheme failed: {ex.Message}");
+                return null;
+            }
         }
     }
 }
