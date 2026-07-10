@@ -1,6 +1,5 @@
-using FTP_Tool.Services;
+﻿using FTP_Tool.Services;
 using Microsoft.Win32;
-using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Threading;
@@ -665,26 +664,12 @@ namespace FTP_Tool
                 var runKey = Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run", true);
                 if (runKey == null) return;
 
-                var entryPath = Assembly.GetEntryAssembly()?.Location ?? ProcessExecutablePathFallback();
+                // Use Process.MainModule.FileName which works for both regular and single-file deployments
+                var entryPath = ProcessExecutablePathFallback();
                 if (string.IsNullOrEmpty(entryPath)) return;
 
-                // wrap in quotes and add startup arg; include --minimized when requested
                 var args = "--startup" + (_settings.StartMinimizedOnStartup ? " --minimized" : string.Empty);
-
-                string value;
-                if (entryPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-                {
-                    // The app is running as a framework-dependent deployment (dotnet <app>.dll).
-                    // Register the host (dotnet) and pass the DLL path so Windows opens the DLL with dotnet.
-                    var hostExe = ProcessExecutablePathFallback();
-                    if (string.IsNullOrEmpty(hostExe) || hostExe.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) hostExe = "dotnet";
-                    value = $"\"{hostExe}\" \"{entryPath}\" {args}";
-                }
-                else
-                {
-                    // Normal executable
-                    value = $"\"{entryPath}\" {args}";
-                }
+                var value = $"\"{entryPath}\" {args}";
 
                 runKey.SetValue("FTP_Tool", value, RegistryValueKind.String);
                 runKey.Close();
@@ -871,3 +856,4 @@ namespace FTP_Tool
         }
     }
 }
+

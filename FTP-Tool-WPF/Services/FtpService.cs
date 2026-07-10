@@ -210,13 +210,13 @@ namespace FTP_Tool.Services
                 {
                     var nameListing = client.GetNameListing(folder) ?? [];
                     return [.. nameListing
-                        .Select(p => Path.GetFileName(p.TrimEnd('/')))
-                        .Where(n => !string.IsNullOrWhiteSpace(n))
-                        .Select(name =>
+                        .Select(p => (Name: Path.GetFileName(p.TrimEnd('/')), Path: p))
+                        .Where(n => !string.IsNullOrWhiteSpace(n.Name))
+                        .Select(item =>
                         {
-                            // Guess: if no extension, likely a directory
-                            bool likelyDir = !name.Contains('.');
-                            return (name, likelyDir);
+                            // Proper convention: directories end with '/' in FTP listings
+                            bool likelyDir = item.Path.EndsWith('/');
+                            return (item.Name, likelyDir);
                         })];
                 }
                 catch (Exception ex)
@@ -516,10 +516,10 @@ namespace FTP_Tool.Services
                         return;
                     }
                 }
-                catch (FluentFTP.FtpAuthenticationException fae)
+                catch (Exception ex) when (ex.Message.Contains("Authentication") || ex.Message.Contains("username") || ex.Message.Contains("password"))
                 {
-                    Logger?.Invoke($"Authentication failed for {_host}:{_port}: {fae.Message}", FTP_Tool.LogLevel.Error);
-                    throw new InvalidOperationException($"Authentication failed: {fae.Message}", fae);
+                    Logger?.Invoke($"Authentication failed for {_host}:{_port}: {ex.Message}", FTP_Tool.LogLevel.Error);
+                    throw new InvalidOperationException($"Authentication failed: {ex.Message}", ex);
                 }
                 catch (OperationCanceledException)
                 {
