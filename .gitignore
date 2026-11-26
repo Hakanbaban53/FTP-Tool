@@ -59,3 +59,6 @@ secrets.json
 *.vsix
 *.db
 *.bak
+
+# Code-signing keys must never be committed (public repo).
+*.pfx
