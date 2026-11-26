@@ -28,10 +28,6 @@ namespace FTP_Tool
         // Frozen brushes for the status indicator — created once, never re-allocated.
         // (The previous version allocated a new SolidColorBrush on every Log call,
         // which is wasteful and leaks thread-affine Freezable instances.)
-        private static readonly Brush s_infoBrush = Freeze(new SolidColorBrush(Color.FromRgb(107, 182, 255)));
-        private static readonly Brush s_warningBrush = Freeze(new SolidColorBrush(Color.FromRgb(255, 204, 0)));
-        private static readonly Brush s_errorBrush = Freeze(new SolidColorBrush(Color.FromRgb(209, 52, 56)));
-        private static readonly Brush s_debugBrush = Freeze(new SolidColorBrush(Color.FromRgb(200, 200, 200)));
 
         private static Brush Freeze(Brush b)
         {
@@ -42,7 +38,10 @@ namespace FTP_Tool
         private void SetStatus(string text)
         {
             // Use BeginInvoke to avoid blocking calling threads
-            Dispatcher.BeginInvoke(() => txtStatusText.Text = text);
+            // Transient feedback ("Checking now...", "Connection successful") goes to the
+            // "last action" line under the status headline. The headline itself is owned by
+            // UpdateSidebarStatus and shows the real monitoring state.
+            Dispatcher.BeginInvoke(() => txtStatusActivity.Text = text);
         }
 
         private void Log(string text, LogLevel level = LogLevel.Info)
@@ -58,25 +57,6 @@ namespace FTP_Tool
             if (!ShouldLog(level)) return;
 
             var entry = new LogEntry { Time = DateTime.Now, Level = level, Message = text };
-
-            // Update the small status/indicator immediately.
-            Dispatcher.BeginInvoke(() =>
-            {
-                try
-                {
-                    ellipseStatus.Fill = level switch
-                    {
-                        LogLevel.Info => s_infoBrush,
-                        LogLevel.Warning => s_warningBrush,
-                        LogLevel.Error => s_errorBrush,
-                        LogLevel.Debug => s_debugBrush,
-                        _ => s_infoBrush,
-                    };
-
-                    txtStatusText.Text = level == LogLevel.Error ? "Error" : (level == LogLevel.Warning ? "Warning" : "Running");
-                }
-                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"Log: status update failed: {ex.Message}"); }
-            });
 
             // enqueue for batched UI updates
             _pendingLogEntries.Enqueue(entry);
@@ -161,7 +141,7 @@ namespace FTP_Tool
                         if (FindName("btnJumpToLatest") is System.Windows.Controls.Button btn)
                         {
                             btn.Visibility = Visibility.Visible;
-                            btn.Content = $"Jump to latest ({_newLogCount})";
+                            btn.Content = Loc.F("ui.jump_latest", _newLogCount);
                         }
                     }
                     catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"FlushPendingLogs: jump button update failed: {ex.Message}"); }

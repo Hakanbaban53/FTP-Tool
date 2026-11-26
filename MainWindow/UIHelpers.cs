@@ -38,10 +38,39 @@ namespace FTP_Tool
             btnStart.Background = btnStart.IsEnabled ? s_startEnabledBrush : s_startDisabledBrush;
         }
 
+        // Plain-language description of the monitoring state, shown under the status headline.
+        private string MonitoringStateDescription(bool isMonitoring)
+        {
+            var host = txtHost.Text.Trim();
+            if (host.Length == 0) return Loc.T("desc.setup");
+
+            var folder = string.IsNullOrWhiteSpace(txtRemoteFolder.Text) ? "/" : txtRemoteFolder.Text.Trim();
+            if (!isMonitoring) return Loc.F("desc.stopped", folder, host);
+
+            var interval = string.IsNullOrWhiteSpace(txtInterval.Text) ? "30" : txtInterval.Text.Trim();
+            return Loc.F("desc.watching", folder, host, interval);
+        }
+
         private void UpdateSidebarStatus(bool isMonitoring)
         {
             Dispatcher.BeginInvoke(() =>
             {
+                // Single source of truth for the state headline on the Monitor page.
+                if (FindName("txtStatusText") is System.Windows.Controls.TextBlock heroText)
+                {
+                    heroText.Text = Loc.T(isMonitoring ? "state.monitoring" : "state.stopped");
+                }
+
+                if (FindName("txtStatusDetail") is System.Windows.Controls.TextBlock heroDetail)
+                {
+                    heroDetail.Text = MonitoringStateDescription(isMonitoring);
+                }
+
+                if (FindName("ellipseStatus") is System.Windows.Shapes.Ellipse heroDot)
+                {
+                    heroDot.Fill = isMonitoring ? s_statusRunningBrush : s_statusIdleBrush;
+                }
+
                 if (FindName("ellipseNavStatus") is System.Windows.Shapes.Ellipse ellipse)
                 {
                     ellipse.Fill = isMonitoring ? s_statusRunningBrush : s_statusIdleBrush;
@@ -49,8 +78,13 @@ namespace FTP_Tool
 
                 if (FindName("txtNavStatus") is System.Windows.Controls.TextBlock txtStatus)
                 {
-                    txtStatus.Text = isMonitoring ? "Monitoring" : "Ready";
+                    txtStatus.Text = Loc.T(isMonitoring ? "state.monitoring" : "state.stopped");
                     txtStatus.Foreground = isMonitoring ? s_textRunningBrush : s_textIdleBrush;
+                }
+
+                if (FindName("ellipseMobileStatus") is System.Windows.Shapes.Ellipse me)
+                {
+                    me.Fill = isMonitoring ? s_statusRunningBrush : s_statusIdleBrush;
                 }
 
                 if (FindName("ellipseFloatingNavStatus") is System.Windows.Shapes.Ellipse fe)
@@ -60,7 +94,7 @@ namespace FTP_Tool
 
                 if (FindName("txtFloatingNavStatus") is System.Windows.Controls.TextBlock ftxtStatus)
                 {
-                    ftxtStatus.Text = isMonitoring ? "Monitoring" : "Ready";
+                    ftxtStatus.Text = Loc.T(isMonitoring ? "state.monitoring" : "state.stopped");
                     ftxtStatus.Foreground = isMonitoring ? s_textRunningBrush : s_textIdleBrush;
                 }
             });
@@ -70,59 +104,67 @@ namespace FTP_Tool
         {
             Dispatcher.BeginInvoke(() =>
             {
-                if (FindName("txtNavFiles") is System.Windows.Controls.TextBlock txtFiles) txtFiles.Text = $"Processed: {_totalFilesMonitored} files";
-                if (FindName("txtNavRemote") is System.Windows.Controls.TextBlock txtRemote) txtRemote.Text = $"Remote: {_currentFilesInRemote} files";
-                if (FindName("txtNavErrors") is System.Windows.Controls.TextBlock txtErrors) txtErrors.Text = $"Errors: {_errorCount}";
+                if (FindName("txtNavFiles") is System.Windows.Controls.TextBlock txtFiles) txtFiles.Text = Loc.F("side.processed", _totalFilesMonitored);
+                if (FindName("txtNavRemote") is System.Windows.Controls.TextBlock txtRemote) txtRemote.Text = Loc.F("side.remote", _currentFilesInRemote);
+                if (FindName("txtNavErrors") is System.Windows.Controls.TextBlock txtErrors) txtErrors.Text = Loc.F("side.errors", _errorCount);
 
                 if (FindName("txtNavLastCheck") is System.Windows.Controls.TextBlock txtLast)
                 {
                     txtLast.Text = _lastSuccessfulCheck != DateTime.MinValue
-                        ? $"Last: {_lastSuccessfulCheck:HH:mm:ss}"
-                        : "Last: Never";
+                        ? Loc.F("side.last", _lastSuccessfulCheck.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture))
+                        : Loc.T("side.last_never");
                 }
 
                 if (FindName("txtNavLastAlert") is System.Windows.Controls.TextBlock txtAlert)
                 {
                     txtAlert.Text = _lastAlertSent != DateTime.MinValue
-                        ? $"Last alert: {_lastAlertSent:HH:mm:ss}"
-                        : "Last alert: -";
+                        ? Loc.F("side.last_alert", _lastAlertSent.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture))
+                        : Loc.T("side.last_alert_none");
                 }
 
-                if (FindName("txtFloatingNavFiles") is System.Windows.Controls.TextBlock fFiles) fFiles.Text = $"Processed: {_totalFilesMonitored} files";
-                if (FindName("txtFloatingNavRemote") is System.Windows.Controls.TextBlock fRemote) fRemote.Text = $"Remote: {_currentFilesInRemote} files";
-                if (FindName("txtFloatingNavErrors") is System.Windows.Controls.TextBlock fErrors) fErrors.Text = $"Errors: {_errorCount}";
+                if (FindName("txtFloatingNavFiles") is System.Windows.Controls.TextBlock fFiles) fFiles.Text = Loc.F("side.processed", _totalFilesMonitored);
+                if (FindName("txtFloatingNavRemote") is System.Windows.Controls.TextBlock fRemote) fRemote.Text = Loc.F("side.remote", _currentFilesInRemote);
+                if (FindName("txtFloatingNavErrors") is System.Windows.Controls.TextBlock fErrors) fErrors.Text = Loc.F("side.errors", _errorCount);
 
                 if (FindName("txtFloatingNavLastCheck") is System.Windows.Controls.TextBlock fLast)
                 {
                     fLast.Text = _lastSuccessfulCheck != DateTime.MinValue
-                        ? $"Last: {_lastSuccessfulCheck:HH:mm:ss}"
-                        : "Last: Never";
+                        ? Loc.F("side.last", _lastSuccessfulCheck.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture))
+                        : Loc.T("side.last_never");
                 }
 
                 if (FindName("txtFloatingNavLastAlert") is System.Windows.Controls.TextBlock fAlert)
                 {
                     fAlert.Text = _lastAlertSent != DateTime.MinValue
-                        ? $"Last alert: {_lastAlertSent:HH:mm:ss}"
-                        : "Last alert: -";
+                        ? Loc.F("side.last_alert", _lastAlertSent.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture))
+                        : Loc.T("side.last_alert_none");
                 }
             });
         }
 
+        // Narrow windows: the sidebar turns into a drawer opened from a top bar.
+        // Wide windows: the sidebar is docked on the left.
+        // Must match Height="56" on MobileTopBar in MainWindow.xaml.
+        private const double MobileTopBarHeight = 56;
+
         private void UpdateResponsiveSidebar()
         {
             // Already called on UI thread; no need for Dispatcher.Invoke.
-            if (ActualWidth < SidebarCollapseWidth)
+            bool narrow = ActualWidth < SidebarCollapseWidth;
+
+            SidebarColumn.Width = new System.Windows.GridLength(narrow ? 0 : SidebarWidth);
+            SidebarBorder.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+            MobileTopBar.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
+
+            // Push page content below the top bar on narrow windows.
+            ContentHost.Margin = narrow
+                ? new System.Windows.Thickness(16, MobileTopBarHeight + 16, 16, 16)
+                : new System.Windows.Thickness(20);
+
+            if (!narrow)
             {
-                SidebarColumn.Width = new System.Windows.GridLength(0);
-                SidebarBorder.Visibility = Visibility.Collapsed;
-                btnToggleSidebar.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                SidebarColumn.Width = new System.Windows.GridLength(260);
-                SidebarBorder.Visibility = Visibility.Visible;
-                btnToggleSidebar.Visibility = Visibility.Collapsed;
                 HideFloatingSidebar();
+                DrawerScrim.Visibility = Visibility.Collapsed;
             }
         }
 
@@ -161,7 +203,7 @@ namespace FTP_Tool
                         _displayedLogEntries.Add(notice1);
                         _displayedLogEntries.Add(notice2);
 
-                        Log("UI log cleared to maintain performance. Complete logs are saved to file.", LogLevel.Info);
+                        Log(Loc.T("ui.log_cleared"), LogLevel.Info);
                     }
                 }
                 catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"ClearLogIfNeeded failed: {ex.Message}"); }

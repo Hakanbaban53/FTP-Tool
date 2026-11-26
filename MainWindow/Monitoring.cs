@@ -1,3 +1,4 @@
+using FTP_Tool.Services;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -67,7 +68,7 @@ namespace FTP_Tool
             catch (Exception ex)
             {
                 // On failure to read UI, fall back to using settings values (best-effort)
-                Log($"Could not read UI inputs for monitoring ({ex.Message}); using saved settings.", LogLevel.Warning);
+                Log(Loc.F("c.ui_inputs_failed", ex.Message), LogLevel.Warning);
                 host = _settings?.Host ?? string.Empty;
                 portText = (_settings?.Port > 0) ? _settings.Port.ToString() : "21";
                 remoteFolderText = _settings?.RemoteFolder ?? "/";
@@ -75,7 +76,7 @@ namespace FTP_Tool
                 deleteAfter = _settings?.DeleteAfterDownload == true;
             }
 
-            Log($"{source} run: connecting to {host}:{portText} folder={remoteFolderText}", LogLevel.Info);
+            Log(Loc.F("c.connecting", host, portText, remoteFolderText), LogLevel.Info);
 
             try
             {
@@ -101,14 +102,14 @@ namespace FTP_Tool
                 // Thread-safe: snapshot the count for the UI.
                 Interlocked.Exchange(ref _currentFilesInRemote, fileCount);
 
-                Log($"{source} run: found {totalEntries} entries ({fileCount} files, {dirCount} directories)", LogLevel.Info);
+                Log(Loc.F("c.found_entries", totalEntries, fileCount, dirCount), LogLevel.Info);
 
                 if (fileCount == 0)
                 {
                     if (dirCount > 0)
-                        Log($"No files to download (found {dirCount} directories).", LogLevel.Info);
+                        Log(Loc.F("c.no_files_dirs", dirCount), LogLevel.Info);
                     else
-                        Log("No files found.", LogLevel.Info);
+                        Log(Loc.T("c.no_files"), LogLevel.Info);
 
                     if (errors > 0) Interlocked.Add(ref _errorCount, errors);
                     UpdateSidebarStats();
@@ -151,7 +152,7 @@ namespace FTP_Tool
                                     {
                                         _downloadedCount++;
                                         UpdateDownloadedLabel();
-                                        Log($"Downloaded: {name} -> {LocalPath}", LogLevel.Info);
+                                        Log(Loc.F("c.downloaded", name, LocalPath), LogLevel.Info);
                                         txtLastCheck.Text = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
                                     }
                                     catch (Exception ex) { Log($"UI update after download failed: {ex.Message}", LogLevel.Debug); }
@@ -161,7 +162,7 @@ namespace FTP_Tool
 
                             if (Deleted)
                             {
-                                Log($"Deleted remote file: {RemotePath}", LogLevel.Info);
+                                Log(Loc.F("c.remote_deleted", RemotePath), LogLevel.Info);
                             }
                         }
                     }
@@ -170,7 +171,7 @@ namespace FTP_Tool
                         errors++;
                         if (!string.IsNullOrEmpty(ErrorMessage))
                         {
-                            Log($"DownloadFile error ({name}): {ErrorMessage}", LogLevel.Warning);
+                            Log(Loc.F("c.download_error", name, ErrorMessage), LogLevel.Warning);
                             try { await Dispatcher.BeginInvoke(new Action(() => txtLastError.Text = ErrorMessage)); } catch { }
                         }
                     }
@@ -192,12 +193,12 @@ namespace FTP_Tool
             }
             catch (OperationCanceledException)
             {
-                Log("Download cancelled", LogLevel.Warning);
+                Log(Loc.T("c.download_cancelled"), LogLevel.Warning);
             }
             catch (Exception ex)
             {
                 Interlocked.Increment(ref _errorCount);
-                Log($"DownloadOnce error: {ex.Message}", LogLevel.Error);
+                Log(Loc.F("c.download_once_error", ex.Message), LogLevel.Error);
                 try { await Dispatcher.BeginInvoke(new Action(() => txtLastError.Text = ex.Message)); } catch { }
             }
             finally
@@ -321,18 +322,18 @@ namespace FTP_Tool
                     var subject = RenderAlertTemplate(subjectTemplate, ctx);
                     var body = RenderAlertTemplate(bodyTemplate, ctx);
 
-                    Log("Alert threshold exceeded, sending alert email...", LogLevel.Warning);
+                    Log(Loc.T("c.alert_threshold"), LogLevel.Warning);
                     var svc = GetEmailService();
                     await svc.SendEmailAsync(subject, body, token).ConfigureAwait(false);
                     _lastAlertSent = DateTime.Now;
-                    Log("Alert email sent.", LogLevel.Info);
+                    Log(Loc.T("c.alert_sent"), LogLevel.Info);
 
                     // Update UI with last alert time
                     try { await Dispatcher.BeginInvoke(new Action(() => { try { txtLastAlert.Text = _lastAlertSent.ToString("yyyy-MM-dd HH:mm:ss"); } catch { } })); } catch { }
                 }
                 catch (Exception ex)
                 {
-                    Log($"Failed to send alert email: {ex.Message}", LogLevel.Error);
+                    Log(Loc.F("c.alert_send_failed", ex.Message), LogLevel.Error);
                 }
             }
             catch (Exception ex)
@@ -341,134 +342,12 @@ namespace FTP_Tool
             }
         }
 
-        /// <summary>
-        /// Context passed to <see cref="RenderAlertTemplate"/>. Single source of
-        /// truth for placeholder values used by both the preview button and the
-        /// actual alert send path.
-        /// </summary>
-        private sealed record AlertTemplateContext(
-            int Threshold,
-            string Status,
-            string Host,
-            string Remote,
-            string Local,
-            DateTime LastActivity,
-            DateTime Now);
+        // Alert scheduling and template rendering live in AlertSchedule (unit tested).
+        private static string RenderAlertTemplate(string template, AlertTemplateContext ctx) =>
+            AlertSchedule.RenderTemplate(template, ctx);
 
-        /// <summary>
-        /// Replaces the documented placeholders ({threshold}, {status}, {host},
-        /// {remote}, {local}, {lastActivity}, {now}) in <paramref name="template"/>
-        /// using values from <paramref name="ctx"/>. Shared by the preview button
-        /// and the live alert send path so they cannot drift.
-        /// </summary>
-        private static string RenderAlertTemplate(string template, AlertTemplateContext ctx)
-        {
-            if (string.IsNullOrEmpty(template)) return string.Empty;
-            return template
-                .Replace("{threshold}", ctx.Threshold.ToString(System.Globalization.CultureInfo.InvariantCulture))
-                .Replace("{status}", ctx.Status)
-                .Replace("{host}", ctx.Host)
-                .Replace("{remote}", ctx.Remote)
-                .Replace("{local}", ctx.Local)
-                .Replace("{lastActivity}", ctx.LastActivity.ToString("yyyy-MM-dd HH:mm:ss"))
-                .Replace("{now}", ctx.Now.ToString("yyyy-MM-dd HH:mm:ss"));
-        }
+        private bool IsAlertTime(DateTime now) => AlertSchedule.IsAlertTime(_settings, now);
 
-        // Determines if the current time is within the allowed alert schedule.
-        /// <summary>
-        /// Determines if the current time is within the allowed alert schedule.
-        /// </summary>
-        /// <param name="now">The time to check (usually DateTime.Now).</param>
-        /// <returns>True if alerts are allowed at this time.</returns>
-        private bool IsAlertTime(DateTime now)
-        {
-            if (_settings == null) return false;
-            if (!_settings.AlertsEnabled) return false;
-
-            // AlertAlways (24/7 mode): Ignore ALL schedule settings
-            if (_settings.AlertAlways) return true;
-
-            // Check weekday - both AllDay and normal schedule respect selected days
-            var days = (_settings.AlertWeekdays ?? string.Empty)
-                .Split(s_listSeparators, StringSplitOptions.RemoveEmptyEntries)
-                .Select(s => s.Trim());
-            var shortDay = now.ToString("ddd"); // Mon, Tue, ...
-            if (!days.Contains(shortDay)) return false;
-
-            // If AllDay is enabled, we honor the selected weekdays but ignore work hours
-            if (_settings.AllDay)
-            {
-                // Still respect daily excluded intervals if provided
-                return !IsInExcludedIntervals(now.TimeOfDay, _settings.ExcludedIntervals);
-            }
-
-            // Multi-shift mode: check the configured shifts
-            if (!string.IsNullOrWhiteSpace(_settings.WorkShifts))
-            {
-                var shifts = ParseIntervals(_settings.WorkShifts);
-                var t = now.TimeOfDay;
-
-                // If any shift contains the current time and it's not inside an excluded interval, allow alerts
-                var inAnyShift = shifts.Any(si => IsTimeInInterval(t, si.start, si.end));
-                if (!inAnyShift) return false;
-
-                return !IsInExcludedIntervals(t, _settings.ExcludedIntervals);
-            }
-
-            // If no WorkShifts configured and not in AllDay or AlertAlways, default to false (no schedule defined)
-            return false;
-        }
-
-        // Helper: parse a semicolon/comma-separated list of HH:mm-HH:mm into list of intervals
-        private static List<(TimeSpan start, TimeSpan end)> ParseIntervals(string? input)
-        {
-            var result = new List<(TimeSpan, TimeSpan)>();
-            if (string.IsNullOrWhiteSpace(input)) return result;
-
-            var parts = input.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries);
-            foreach (var part in parts.Select(p => p.Trim()))
-            {
-                if (string.IsNullOrWhiteSpace(part)) continue;
-                var range = part.Split('-', 2, StringSplitOptions.RemoveEmptyEntries);
-                if (range.Length != 2) continue;
-                if (TimeSpan.TryParse(range[0].Trim(), out var s) && TimeSpan.TryParse(range[1].Trim(), out var e))
-                {
-                    result.Add((s, e));
-                }
-            }
-            return result;
-        }
-
-        // Helper: check if a time is inside interval [start, end]. Supports overnight intervals (end <= start).
-        private static bool IsTimeInInterval(TimeSpan time, TimeSpan start, TimeSpan end)
-        {
-            if (start == end)
-            {
-                // treat as full-day if both equal
-                return true;
-            }
-            if (start < end)
-            {
-                return time >= start && time <= end;
-            }
-            else
-            {
-                // overnight interval, e.g., 22:00-06:00
-                return time >= start || time <= end;
-            }
-        }
-
-        // Helper: check excluded intervals string quickly
-        private static bool IsInExcludedIntervals(TimeSpan time, string? excludedIntervals)
-        {
-            if (string.IsNullOrWhiteSpace(excludedIntervals)) return false;
-            var intervals = ParseIntervals(excludedIntervals);
-            foreach (var (start, end) in intervals)
-            {
-                if (IsTimeInInterval(time, start, end)) return true;
-            }
-            return false;
-        }
 
         /// <summary>
         /// Cancels the monitoring loop and (asynchronously) waits for it to stop.

@@ -1,3 +1,4 @@
+using FTP_Tool.Services;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -48,7 +49,7 @@ namespace FTP_Tool
 
         private void UpdateDownloadedLabel()
         {
-            Dispatcher.Invoke(() => lblDownloaded.Text = $"Downloaded: {_downloadedCount} files");
+            Dispatcher.Invoke(() => lblDownloaded.Text = _downloadedCount.ToString(System.Globalization.CultureInfo.InvariantCulture));
             try { UpdateTray(); } catch { }
         }
 
@@ -59,7 +60,7 @@ namespace FTP_Tool
             // Prevent multiple concurrent starts
             if (_monitoringTask != null && !_monitoringTask.IsCompleted)
             {
-                Log("Monitoring already running.", LogLevel.Warning);
+                Log(Loc.T("c.already_running"), LogLevel.Warning);
                 return;
             }
 
@@ -79,7 +80,7 @@ namespace FTP_Tool
             }
             catch (Exception ex)
             {
-                Log($"Failed to save FTP credential: {ex.Message}", LogLevel.Warning);
+                Log(Loc.F("c.ftp_cred_save_failed", ex.Message), LogLevel.Warning);
             }
 
             UpdateUiState(true);
@@ -111,7 +112,7 @@ namespace FTP_Tool
                     catch (OperationCanceledException) { return false; }
                     catch (Exception ex)
                     {
-                        Log($"OnCheck delegate error: {ex.Message}", LogLevel.Error);
+                        Log(Loc.F("c.oncheck_error", ex.Message), LogLevel.Error);
                         return false;
                     }
                 },
@@ -127,15 +128,15 @@ namespace FTP_Tool
                 if (t.IsFaulted)
                 {
                     var ex = t.Exception?.Flatten().InnerException;
-                    Log($"Monitoring task failed: {ex?.Message}", LogLevel.Error);
+                    Log(Loc.F("c.monitor_task_failed", ex?.Message), LogLevel.Error);
                 }
                 else if (t.IsCanceled)
                 {
-                    Log("Monitoring task cancelled.", LogLevel.Info);
+                    Log(Loc.T("c.monitor_task_cancelled"), LogLevel.Info);
                 }
                 else
                 {
-                    Log("Monitoring task completed.", LogLevel.Info);
+                    Log(Loc.T("c.monitor_task_completed"), LogLevel.Info);
                 }
 
                 // The ContinueWith runs on a background thread; just schedule the
@@ -146,14 +147,14 @@ namespace FTP_Tool
                     UpdateUiState(false);
                     UpdateSidebarStatus(false);
                     btnCheckNow.IsEnabled = true;
-                    SetStatus("Monitoring stopped");
+                    SetStatus(Loc.T("status.monitor_stopped"));
                     try { UpdateTray(); } catch { }
                 }));
 
             }, TaskScheduler.Default);
 
-            SetStatus("Monitoring started");
-            Log("Monitor started", LogLevel.Info);
+            SetStatus(Loc.T("status.monitor_started"));
+            Log(Loc.T("status.monitor_started"), LogLevel.Info);
 
             try { UpdateTray(); } catch { }
         }
@@ -167,7 +168,7 @@ namespace FTP_Tool
         {
             if (!ValidateInputs()) return;
             btnCheckNow.IsEnabled = false;
-            SetStatus("Checking now...");
+            SetStatus(Loc.T("status.checking"));
 
             // Use a SEPARATE CTS for manual checks so stopping monitoring does
             // not cancel an in-flight manual download. Previous code linked the
@@ -176,9 +177,9 @@ namespace FTP_Tool
             using var localCts = new CancellationTokenSource();
             try
             {
-                Log("Manual check starting...", LogLevel.Info);
+                Log(Loc.T("c.manual_check_start"), LogLevel.Info);
                 var res = await DownloadOnceAsync(localCts.Token, "Manual").ConfigureAwait(false);
-                Log("Manual check finished.", LogLevel.Info);
+                Log(Loc.T("c.manual_check_done"), LogLevel.Info);
                 if (res)
                 {
                     try
@@ -190,12 +191,12 @@ namespace FTP_Tool
             }
             catch (Exception ex)
             {
-                Log($"Manual check failed: {ex.Message}", LogLevel.Error);
+                Log(Loc.F("c.manual_check_failed", ex.Message), LogLevel.Error);
             }
             finally
             {
                 btnCheckNow.IsEnabled = true;
-                SetStatus("Ready");
+                SetStatus(Loc.T("status.checked"));
                 try { UpdateTray(); } catch { }
             }
         }
@@ -221,16 +222,17 @@ namespace FTP_Tool
         private async Task SaveSettingsAsync()
         {
             try { await _settingsService.SaveAsync(_settings).ConfigureAwait(false); }
-            catch (Exception ex) { Log($"Settings save failed: {ex.Message}", LogLevel.Warning); }
+            catch (Exception ex) { Log(Loc.F("c.settings_save_failed", ex.Message), LogLevel.Warning); }
         }
 
         private async void BtnTestConnection_Click(object sender, RoutedEventArgs e)
         {
             if (!ValidateInputs()) return;
-            SetStatus("Testing connection...");
+            SetStatus(Loc.T("status.testing"));
             bool ok = await TestFtpConnectionAsync();
-            SetStatus(ok ? "Connection successful" : "Connection failed");
-            Log($"Test connection: {(ok ? "OK" : "FAILED")} ", LogLevel.Info);
+            SetConnectionVerified(ok);
+            SetStatus(ok ? Loc.T("status.conn_ok") : Loc.T("status.conn_failed"));
+            Log(ok ? Loc.T("c.test_ok") : Loc.T("c.test_failed"), LogLevel.Info);
             if (ok)
             {
                 try
@@ -255,7 +257,7 @@ namespace FTP_Tool
                     _ = SaveSettingsAsync();
 
                     try { Services.CredentialService.Save(_settings.Host ?? string.Empty, _settings.Username ?? string.Empty, txtPassword.Password ?? string.Empty, "ftp"); }
-                    catch (Exception ex) { Log($"Failed to save FTP credential after successful test: {ex.Message}", LogLevel.Warning); }
+                    catch (Exception ex) { Log(Loc.F("c.cred_after_test_failed", ex.Message), LogLevel.Warning); }
                 }
                 catch (Exception ex) { Log($"Error while saving settings/credential after test: {ex.Message}", LogLevel.Debug); }
             }
@@ -285,7 +287,7 @@ namespace FTP_Tool
                 var dir = Path.GetDirectoryName(_logFilePath);
                 if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
                 {
-                    MessageBox.Show("Log folder not found.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(Loc.T("c.log_folder_missing"), Loc.T("title.error"), MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
                 }
 
@@ -294,7 +296,7 @@ namespace FTP_Tool
             }
             catch (Exception ex)
             {
-                try { MessageBox.Show($"Failed to open log folder: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error); } catch { }
+                try { MessageBox.Show(Loc.F("c.log_folder_open_failed", ex.Message), Loc.T("title.error"), MessageBoxButton.OK, MessageBoxImage.Error); } catch { }
             }
         }
 
@@ -302,6 +304,13 @@ namespace FTP_Tool
         {
             ShowPage("Monitor");
             SetFloatingSidebarActive("Monitor");
+            if (FloatingSidebar.Visibility == Visibility.Visible) HideFloatingSidebar();
+        }
+
+        private void BtnNavConnection_Click(object sender, RoutedEventArgs e)
+        {
+            ShowPage("Connection");
+            SetFloatingSidebarActive("Connection");
             if (FloatingSidebar.Visibility == Visibility.Visible) HideFloatingSidebar();
         }
 
@@ -331,13 +340,23 @@ namespace FTP_Tool
             if (FloatingSidebar.Visibility == Visibility.Visible) HideFloatingSidebar(); else ShowFloatingSidebar();
         }
 
-        // Simple show/hide for floating sidebar
+        // Closes the drawer from its own ✕ button.
+        private void BtnCloseDrawer_Click(object sender, RoutedEventArgs e) => HideFloatingSidebar();
+
+        // Tapping the dimmed area behind the drawer closes it.
+        private void DrawerScrim_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            HideFloatingSidebar();
+            e.Handled = true;
+        }
+
+        // Simple show/hide for floating sidebar (narrow-window drawer)
         private void HideFloatingSidebar()
         {
             try
             {
                 // animate off-screen using TranslateTransform
-                double width = (FloatingSidebar.ActualWidth > 0) ? FloatingSidebar.ActualWidth : 260;
+                double width = (FloatingSidebar.ActualWidth > 0) ? FloatingSidebar.ActualWidth : 280;
                 if (FloatingSidebar.RenderTransform is not System.Windows.Media.TranslateTransform tt)
                 {
                     tt = new System.Windows.Media.TranslateTransform(0, 0);
@@ -352,6 +371,18 @@ namespace FTP_Tool
                 };
                 anim.Completed += (s, e) => FloatingSidebar.Visibility = Visibility.Collapsed;
                 tt.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, anim);
+
+                // Fade the scrim out together with the drawer, then take it out of hit-testing.
+                if (DrawerScrim.Visibility == Visibility.Visible)
+                {
+                    var fadeOut = new DoubleAnimation
+                    {
+                        To = 0,
+                        Duration = TimeSpan.FromMilliseconds(220)
+                    };
+                    fadeOut.Completed += (s, e) => DrawerScrim.Visibility = Visibility.Collapsed;
+                    DrawerScrim.BeginAnimation(UIElement.OpacityProperty, fadeOut);
+                }
             }
             catch (Exception ex) { Log($"HideFloatingSidebar failed: {ex.Message}", LogLevel.Debug); }
         }
@@ -362,6 +393,15 @@ namespace FTP_Tool
             {
                 // ensure visible then animate into view
                 FloatingSidebar.Visibility = Visibility.Visible;
+
+                // Scrim fades in behind the drawer; it blocks clicks on the page while open.
+                DrawerScrim.Visibility = Visibility.Visible;
+                DrawerScrim.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation
+                {
+                    From = DrawerScrim.Opacity,
+                    To = 1,
+                    Duration = TimeSpan.FromMilliseconds(220)
+                });
 
                 // give layout a chance to measure so ActualWidth is valid
                 FloatingSidebar.UpdateLayout();
@@ -403,6 +443,7 @@ namespace FTP_Tool
                     btnA.Style = (Style)FindResource("NavButton");
 
                     if (btnL != null) btnL.Style = (Style)FindResource("NavButton");
+                    if (FindName("btnFloatingNavConnection") is System.Windows.Controls.Button btnC) btnC.Style = (Style)FindResource("NavButton");
 
                     switch (page)
                     {
@@ -414,6 +455,9 @@ namespace FTP_Tool
                             break;
                         case "Alerts":
                             if (btnL != null) btnL.Style = (Style)FindResource("NavButtonActive");
+                            break;
+                        case "Connection":
+                            if (FindName("btnFloatingNavConnection") is System.Windows.Controls.Button btnCa) btnCa.Style = (Style)FindResource("NavButtonActive");
                             break;
                         case "About":
                             btnA.Style = (Style)FindResource("NavButtonActive");
@@ -456,7 +500,7 @@ namespace FTP_Tool
             }
             catch (Exception ex)
             {
-                Log($"Failed to refresh credentials: {ex.Message}", LogLevel.Error);
+                Log(Loc.F("c.refresh_creds_failed", ex.Message), LogLevel.Error);
             }
         }
 
@@ -477,8 +521,8 @@ namespace FTP_Tool
             }
             catch (Exception ex)
             {
-                Log($"Test email failed: {ex.Message}", LogLevel.Error);
-                MessageBox.Show($"Failed to send test email: {ex.Message}", "Email Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                Log(Loc.F("c.test_email_failed", ex.Message), LogLevel.Error);
+                MessageBox.Show(Loc.F("c.test_email_failed_box", ex.Message), Loc.T("title.email_error"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -491,7 +535,7 @@ namespace FTP_Tool
                 // Pull the underlying record directly — no string parsing.
                 if (lb.SelectedItem is not SavedCredentialRecord rec) return;
 
-                var res = MessageBox.Show($"Delete saved credential for '{rec.Category} {rec.Host} : {rec.Username}'?", "Confirm", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                var res = MessageBox.Show(Loc.F("c.delete_cred_confirm", $"{rec.Category} {rec.Host} : {rec.Username}"), Loc.T("title.confirm"), MessageBoxButton.YesNo, MessageBoxImage.Question);
                 if (res != MessageBoxResult.Yes) return;
 
                 Services.CredentialService.Delete(rec.Host, rec.Username, rec.Category.ToLowerInvariant());
@@ -512,11 +556,11 @@ namespace FTP_Tool
                 }
                 catch (Exception ex) { Log($"Post-delete UI sync failed: {ex.Message}", LogLevel.Debug); }
 
-                Log($"Deleted credential for {rec.Category} {rec.Host} : {rec.Username}", LogLevel.Info);
+                Log(Loc.F("c.cred_deleted", $"{rec.Category} {rec.Host} : {rec.Username}"), LogLevel.Info);
             }
             catch (Exception ex)
             {
-                Log($"Failed to delete credential: {ex.Message}", LogLevel.Error);
+                Log(Loc.F("c.cred_delete_failed", ex.Message), LogLevel.Error);
             }
         }
 
@@ -531,7 +575,7 @@ namespace FTP_Tool
                 // System.Net.Mail.MailAddress.
                 if (!MailboxAddress.TryParse(text, out _))
                 {
-                    MessageBox.Show("Please enter a valid email address.", "Invalid", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show(Loc.T("c.invalid_email"), Loc.T("title.invalid"), MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
@@ -540,7 +584,7 @@ namespace FTP_Tool
                     .Any(o => string.Equals(o?.ToString()?.Trim(), text, StringComparison.OrdinalIgnoreCase));
                 if (exists)
                 {
-                    MessageBox.Show("Recipient already exists in the list.", "Duplicate", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show(Loc.T("c.duplicate_recipient"), Loc.T("title.duplicate"), MessageBoxButton.OK, MessageBoxImage.Information);
                     txtNewRecipient.Text = string.Empty;
                     return;
                 }
@@ -556,7 +600,7 @@ namespace FTP_Tool
             }
             catch (Exception ex)
             {
-                Log($"Failed to add recipient: {ex.Message}", LogLevel.Error);
+                Log(Loc.F("c.add_recipient_failed", ex.Message), LogLevel.Error);
             }
         }
 
@@ -572,7 +616,7 @@ namespace FTP_Tool
                 // destructive and surprising.
                 if (lstEmailRecipients.SelectedIndex < 0)
                 {
-                    MessageBox.Show("Select a recipient to remove first.", "No selection", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show(Loc.T("c.select_recipient"), Loc.T("title.no_selection"), MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
 
@@ -590,7 +634,7 @@ namespace FTP_Tool
             }
             catch (Exception ex)
             {
-                Log($"Failed to remove recipient: {ex.Message}", LogLevel.Error);
+                Log(Loc.F("c.remove_recipient_failed", ex.Message), LogLevel.Error);
             }
         }
 
@@ -676,12 +720,12 @@ namespace FTP_Tool
                 var body = RenderAlertTemplate(bodyTemplate ?? string.Empty, ctx);
 
                 var preview = $"Subject:\n{subject}\n\nBody:\n{body}";
-                MessageBox.Show(preview, "Alert Template Preview", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(preview, Loc.T("title.preview"), MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                Log($"Preview failed: {ex.Message}", LogLevel.Error);
-                try { MessageBox.Show($"Failed to generate preview: {ex.Message}", "Preview Error", MessageBoxButton.OK, MessageBoxImage.Error); } catch { }
+                Log(Loc.F("c.preview_failed", ex.Message), LogLevel.Error);
+                try { MessageBox.Show(Loc.F("c.preview_error_box", ex.Message), Loc.T("title.preview_error"), MessageBoxButton.OK, MessageBoxImage.Error); } catch { }
             }
         }
 
@@ -696,12 +740,12 @@ namespace FTP_Tool
                 _settings.AlertEmailBodyTemplate = DefaultAlertBodyTemplate;
                 _ = SaveSettingsAsync();
 
-                Log("Alert email templates restored to defaults", LogLevel.Info);
+                Log(Loc.T("c.templates_restored"), LogLevel.Info);
             }
             catch (Exception ex)
             {
-                Log($"Failed to restore templates: {ex.Message}", LogLevel.Error);
-                try { MessageBox.Show($"Failed to restore templates: {ex.Message}", "Restore Error", MessageBoxButton.OK, MessageBoxImage.Error); } catch { }
+                Log(Loc.F("c.restore_failed", ex.Message), LogLevel.Error);
+                try { MessageBox.Show(Loc.F("c.restore_failed", ex.Message), Loc.T("title.restore_error"), MessageBoxButton.OK, MessageBoxImage.Error); } catch { }
             }
         }
     }

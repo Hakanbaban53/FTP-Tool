@@ -22,25 +22,25 @@ namespace FTP_Tool
         {
             if (string.IsNullOrWhiteSpace(txtHost.Text))
             {
-                MessageBox.Show("FTP Host girin.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(Loc.T("c.val_host"), Loc.T("title.validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
 
             if (string.IsNullOrWhiteSpace(txtUsername.Text))
             {
-                MessageBox.Show("FTP kullanici adini girin.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(Loc.T("c.val_user"), Loc.T("title.validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
 
             if (string.IsNullOrWhiteSpace(txtPassword.Password))
             {
-                MessageBox.Show("FTP sifresini girin.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(Loc.T("c.val_pass"), Loc.T("title.validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
 
             if (string.IsNullOrWhiteSpace(txtLocalFolder.Text) || !System.IO.Directory.Exists(txtLocalFolder.Text))
             {
-                MessageBox.Show("Geçerli bir local klasör seçin.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(Loc.T("c.val_folder"), Loc.T("title.validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
             return true;
@@ -63,7 +63,7 @@ namespace FTP_Tool
                 // logged ex.Message (no stack), making remote connection issues
                 // hard to diagnose.
                 try { Dispatcher.Invoke(() => txtLastError.Text = ex.Message); } catch { }
-                Log($"Test connection failed: {ex}", LogLevel.Error);
+                Log(Loc.F("c.test_conn_failed", ex), LogLevel.Error);
                 return false;
             }
         }
@@ -84,7 +84,7 @@ namespace FTP_Tool
             catch (Exception ex)
             {
                 // Log the underlying failure instead of silently showing "Remote: 0".
-                Log($"RefreshRemoteFileCount failed: {ex.Message}", LogLevel.Warning);
+                Log(Loc.F("c.refresh_remote_failed", ex.Message), LogLevel.Warning);
                 Interlocked.Exchange(ref _currentFilesInRemote, 0);
                 UpdateSidebarStats();
             }
@@ -98,28 +98,34 @@ namespace FTP_Tool
 
             UIElement toShow = page switch
             {
+                "Connection" => ConnectionPage,
                 "Settings" => SettingsPage,
                 "Alerts" => AlertsPage,
                 "About" => AboutPage,
                 _ => MonitorPage,
             };
 
-            // hide the main pages then show the requested one
-            MonitorPage.Visibility = Visibility.Collapsed;
-            SettingsPage.Visibility = Visibility.Collapsed;
-            AlertsPage.Visibility = Visibility.Collapsed;
-            AboutPage.Visibility = Visibility.Collapsed;
+            // Choosing the page that is already open must not hide and re-fade it, which looks like a reload.
+            if (toShow.Visibility != Visibility.Visible)
+            {
+                // hide the main pages then show the requested one
+                MonitorPage.Visibility = Visibility.Collapsed;
+                SettingsPage.Visibility = Visibility.Collapsed;
+                AlertsPage.Visibility = Visibility.Collapsed;
+                AboutPage.Visibility = Visibility.Collapsed;
+                ConnectionPage.Visibility = Visibility.Collapsed;
 
-            if (animate)
-            {
-                toShow.Opacity = 0;
-                toShow.Visibility = Visibility.Visible;
-                var da = new System.Windows.Media.Animation.DoubleAnimation(0, 1, new Duration(TimeSpan.FromMilliseconds(300)));
-                toShow.BeginAnimation(UIElement.OpacityProperty, da);
-            }
-            else
-            {
-                toShow.Visibility = Visibility.Visible;
+                if (animate)
+                {
+                    toShow.Opacity = 0;
+                    toShow.Visibility = Visibility.Visible;
+                    var da = new System.Windows.Media.Animation.DoubleAnimation(0, 1, new Duration(TimeSpan.FromMilliseconds(300)));
+                    toShow.BeginAnimation(UIElement.OpacityProperty, da);
+                }
+                else
+                {
+                    toShow.Visibility = Visibility.Visible;
+                }
             }
 
             // TryFindResource instead of casting FindResource — the latter throws
@@ -127,12 +133,13 @@ namespace FTP_Tool
             if (TryFindResource("NavButtonActive") is Style active && TryFindResource("NavButton") is Style normal)
             {
                 btnNavMonitor.Style = page == "Monitor" ? active : normal;
+                btnNavConnection.Style = page == "Connection" ? active : normal;
                 btnNavSettings.Style = page == "Settings" ? active : normal;
                 btnNavAlerts.Style = page == "Alerts" ? active : normal;
                 btnNavAbout.Style = page == "About" ? active : normal;
             }
 
-            txtNavStatus.Text = page;
+            txtMobileTitle.Text = Loc.T("nav." + page.ToLowerInvariant()); // page name in the narrow-window top bar
             _settings.LastPage = page;
         }
     }

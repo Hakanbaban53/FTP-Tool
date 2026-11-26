@@ -31,11 +31,21 @@ namespace FTP_Tool
                     // and the previous code leaked it on every call.
                     using var proc = Process.GetCurrentProcess();
                     var exePath = proc.MainModule?.FileName ?? string.Empty;
-                    if (!string.IsNullOrEmpty(exePath))
+                    // The tray is small. Load the frame closest to the tray size from icon.ico;
+                    // ExtractAssociatedIcon returns only the large frame, which the tray shrinks blurrily.
+                    var iconStream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("icon.ico");
+                    if (iconStream != null)
+                    {
+                        using var buffer = new System.IO.MemoryStream();
+                        iconStream.CopyTo(buffer);
+                        buffer.Position = 0;
+                        _extractedIcon = new System.Drawing.Icon(buffer, System.Windows.Forms.SystemInformation.SmallIconSize);
+                    }
+                    else if (!string.IsNullOrEmpty(exePath))
                     {
                         _extractedIcon = System.Drawing.Icon.ExtractAssociatedIcon(exePath);
-                        _trayIcon.Icon = _extractedIcon;
                     }
+                    if (_extractedIcon != null) _trayIcon.Icon = _extractedIcon;
                 }
                 catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"InitializeTray: icon extraction failed: {ex.Message}"); }
 
@@ -45,13 +55,13 @@ namespace FTP_Tool
                 _trayContextMenu = new System.Windows.Forms.ContextMenuStrip();
 
                 // Info group (disabled headers)
-                _trayStatusItem = new ToolStripMenuItem("Status: -") { Enabled = false };
-                _trayHostItem = new ToolStripMenuItem("Host: -") { Enabled = false };
-                _trayProcessedItem = new ToolStripMenuItem("Processed: 0 files") { Enabled = false };
-                _trayRemoteItem = new ToolStripMenuItem("Remote: 0 files") { Enabled = false };
-                _trayErrorsItem = new ToolStripMenuItem("Errors: 0") { Enabled = false };
-                _trayLastCheckItem = new ToolStripMenuItem("Last: -") { Enabled = false };
-                _trayLastAlertItem = new ToolStripMenuItem("Last alert: -") { Enabled = false };
+                _trayStatusItem = new ToolStripMenuItem(Loc.T("tray.status_none")) { Enabled = false };
+                _trayHostItem = new ToolStripMenuItem(Loc.T("tray.host_none")) { Enabled = false };
+                _trayProcessedItem = new ToolStripMenuItem(Loc.F("side.processed", 0)) { Enabled = false };
+                _trayRemoteItem = new ToolStripMenuItem(Loc.F("side.remote", 0)) { Enabled = false };
+                _trayErrorsItem = new ToolStripMenuItem(Loc.F("side.errors", 0)) { Enabled = false };
+                _trayLastCheckItem = new ToolStripMenuItem(Loc.T("tray.last_none")) { Enabled = false };
+                _trayLastAlertItem = new ToolStripMenuItem(Loc.T("side.last_alert_none")) { Enabled = false };
 
                 _trayContextMenu.Items.Add(_trayStatusItem);
                 _trayContextMenu.Items.Add(_trayHostItem);
@@ -63,27 +73,27 @@ namespace FTP_Tool
 
                 _trayContextMenu.Items.Add(new ToolStripSeparator());
 
-                var showItem = _trayContextMenu.Items.Add("Show");
-                showItem.ToolTipText = "Restore the application window from the tray";
+                var showItem = _trayContextMenu.Items.Add(Loc.T("tray.show"));
+                showItem.ToolTipText = Loc.T("tray.restore_tip");
                 showItem.Click += (s, e) => ShowFromTray();
 
-                _trayStartItem = new ToolStripMenuItem("Start Monitoring")
+                _trayStartItem = new ToolStripMenuItem(Loc.T("tray.start"))
                 {
-                    ToolTipText = "Begin monitoring immediately"
+                    ToolTipText = Loc.T("tray.begin_tip")
                 };
                 _trayStartItem.Click += (s, e) => Dispatcher.Invoke(() => BtnStart_Click(this, new RoutedEventArgs()));
                 _trayContextMenu.Items.Add(_trayStartItem);
 
-                _trayStopItem = new ToolStripMenuItem("Stop Monitoring")
+                _trayStopItem = new ToolStripMenuItem(Loc.T("tray.stop"))
                 {
-                    ToolTipText = "Stop monitoring"
+                    ToolTipText = Loc.T("tray.stop_tip")
                 };
                 _trayStopItem.Click += (s, e) => Dispatcher.Invoke(() => BtnStop_Click(this, new RoutedEventArgs()));
                 _trayContextMenu.Items.Add(_trayStopItem);
 
                 _trayContextMenu.Items.Add(new ToolStripSeparator());
-                var exitItem = _trayContextMenu.Items.Add("Exit");
-                exitItem.ToolTipText = "Exit the application";
+                var exitItem = _trayContextMenu.Items.Add(Loc.T("tray.exit"));
+                exitItem.ToolTipText = Loc.T("tray.exit_tip");
                 exitItem.Click += (s, e) => Dispatcher.Invoke(() =>
                 {
                     try
@@ -144,30 +154,30 @@ namespace FTP_Tool
                     if (_trayIcon == null || _trayIcon.ContextMenuStrip == null) return;
 
                     var isMonitoring = (_cts != null && !_cts.IsCancellationRequested);
-                    if (_trayStatusItem != null) _trayStatusItem.Text = isMonitoring ? "Status: Monitoring" : "Status: Idle";
+                    if (_trayStatusItem != null) _trayStatusItem.Text = isMonitoring ? Loc.T("tray.status_monitoring") : Loc.T("tray.status_stopped");
 
                     if (_trayHostItem != null)
                     {
                         var host = string.IsNullOrWhiteSpace(txtHost?.Text) ? "-" : txtHost.Text.Trim();
-                        _trayHostItem.Text = $"Host: {host}";
+                        _trayHostItem.Text = Loc.F("tray.host", host);
                     }
 
-                    if (_trayProcessedItem != null) _trayProcessedItem.Text = $"Processed: {_totalFilesMonitored} files";
-                    if (_trayRemoteItem != null) _trayRemoteItem.Text = $"Remote: {_currentFilesInRemote} files";
-                    if (_trayErrorsItem != null) _trayErrorsItem.Text = $"Errors: {_errorCount}";
+                    if (_trayProcessedItem != null) _trayProcessedItem.Text = Loc.F("side.processed", _totalFilesMonitored);
+                    if (_trayRemoteItem != null) _trayRemoteItem.Text = Loc.F("side.remote", _currentFilesInRemote);
+                    if (_trayErrorsItem != null) _trayErrorsItem.Text = Loc.F("side.errors", _errorCount);
 
                     if (_trayLastCheckItem != null)
                     {
                         _trayLastCheckItem.Text = _lastSuccessfulCheck != DateTime.MinValue
-                            ? $"Last: {_lastSuccessfulCheck:yyyy-MM-dd HH:mm:ss}"
-                            : "Last: Never";
+                            ? Loc.F("side.last", _lastSuccessfulCheck.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture))
+                            : Loc.T("side.last_never");
                     }
 
                     if (_trayLastAlertItem != null)
                     {
                         _trayLastAlertItem.Text = _lastAlertSent != DateTime.MinValue
-                            ? $"Last alert: {_lastAlertSent:yyyy-MM-dd HH:mm:ss}"
-                            : "Last alert: -";
+                            ? Loc.F("side.last_alert", _lastAlertSent.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture))
+                            : Loc.T("side.last_alert_none");
                     }
 
                     if (_trayStartItem != null) _trayStartItem.Enabled = !isMonitoring;
@@ -175,7 +185,7 @@ namespace FTP_Tool
 
                     try
                     {
-                        var tooltip = isMonitoring ? "FTP Monitor - Monitoring" : "FTP Monitor - Idle";
+                        var tooltip = isMonitoring ? Loc.T("tray.tip_monitoring") : Loc.T("tray.tip_stopped");
                         tooltip += $" | Host: {(string.IsNullOrWhiteSpace(txtHost?.Text) ? "-" : txtHost.Text.Trim())}";
                         tooltip += $" | Processed: {_totalFilesMonitored}";
                         tooltip += $" | Errors: {_errorCount}";
@@ -206,11 +216,11 @@ namespace FTP_Tool
                     {
                         _trayIcon.Visible = true;
                         _trayIcon.BalloonTipTitle = "FTP Monitor";
-                        _trayIcon.BalloonTipText = "Application minimized to tray.";
+                        _trayIcon.BalloonTipText = Loc.T("tray.minimized");
                         // The timeout parameter is ignored by modern Windows; pass a
                         // small value for legacy compatibility.
                         _trayIcon.ShowBalloonTip(1000);
-                        _trayIcon.Text = "FTP Monitor - Running in tray (double-click to open)";
+                        _trayIcon.Text = Loc.T("tray.running");
                         UpdateTray();
                     }
                 });

@@ -14,7 +14,7 @@
     <Color x:Key="SecondaryTextColor">#605E5C</Color>
     <Color x:Key="InvertedTextColor">#FFFFFF</Color>
     <Color x:Key="AccentTextColor">#0078D4</Color>
-    <Color x:Key="DisabledForegroundColor">#888888</Color>
+    <Color x:Key="DisabledForegroundColor">#5F5F5F</Color>
 
     <Color x:Key="PrimaryBorderColor">#E1DFDD</Color>
     <Color x:Key="SecondaryBorderColor">#D1D1D1</Color>
@@ -28,8 +28,9 @@
     <Color x:Key="DangerPressedColor">#A2262A</Color>
 
     <Color x:Key="SuccessColor">#107C10</Color>
-    <Color x:Key="WarningColor">#FFCC00</Color>
-    <Color x:Key="InfoColor">#6BB6FF</Color>
+    <!-- Darker than the dark-theme values so text stays readable on white/light grey. -->
+    <Color x:Key="WarningColor">#9D5D00</Color>
+    <Color x:Key="InfoColor">#0063B1</Color>
 
     <SolidColorBrush x:Key="PrimaryBackgroundBrush" Color="{StaticResource PrimaryBackgroundColor}"/>
     <SolidColorBrush x:Key="SecondaryBackgroundBrush" Color="{StaticResource SecondaryBackgroundColor}"/>

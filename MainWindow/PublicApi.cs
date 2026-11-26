@@ -16,7 +16,7 @@ namespace FTP_Tool
             // want a slow FTP cancel to delay the user-facing error dialog.
             _ = StopMonitoringAsync("Shutting down due to fatal error");
 
-            try { MessageBox.Show(message, "Application Error", MessageBoxButton.OK, MessageBoxImage.Error); }
+            try { MessageBox.Show(message, Loc.T("title.app_error"), MessageBoxButton.OK, MessageBoxImage.Error); }
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"RequestShutdown: MessageBox failed: {ex.Message}"); }
 
             try { System.Windows.Application.Current.Shutdown(); }

@@ -108,6 +108,10 @@ namespace FTP_Tool.Models
         // UI Theme preference: "Light" or "Dark"
         public string Theme { get; set; } = "Light";
 
+        // Interface language: "tr" or "en". Null follows the system language
+        // (English systems get English, everything else gets Turkish).
+        public string? Language { get; set; }
+
         // --- Multi-Shift 24-Hour Support ---
         // When true, use WorkShifts and ExcludedIntervals for alert timing.
         // When false, use AllDay mode (alerts throughout the selected days).

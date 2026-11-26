@@ -3,8 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:models="clr-namespace:FTP_Tool.Models"
         xmlns:local="clr-namespace:FTP_Tool"
-        Title="FTP File Monitor - Linux to Windows" Height="700" Width="1200" MinWidth="900" MinHeight="600"
-        FontFamily="Segoe UI" Background="{DynamicResource PrimaryBackgroundBrush}"
+        xmlns:ui="clr-namespace:FTP_Tool.Controls"
+        Title="{DynamicResource x.ftp_file_monitor_linux_to_windows}" Height="700" Width="1200" MinWidth="900" MinHeight="600"
+        FontFamily="Segoe UI" Foreground="{DynamicResource PrimaryTextBrush}" Background="{DynamicResource PrimaryBackgroundBrush}"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
 
@@ -18,403 +19,221 @@
 
         <!-- Sidebar Navigation -->
         <Border x:Name="SidebarBorder" Grid.Column="0" Background="{DynamicResource SecondaryBackgroundBrush}" BorderBrush="{DynamicResource PrimaryBorderBrush}" BorderThickness="0,0,1,0">
-            <StackPanel>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
                 <!-- App Logo/Title -->
-                <Border Background="{DynamicResource HeaderBackgroundBrush}" Padding="20">
+                <Border Grid.Row="0" Background="{DynamicResource HeaderBackgroundBrush}" Padding="20">
                     <StackPanel>
-                        <TextBlock Text="FTP Monitor" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource InvertedTextBrush}"/>
-                        <TextBlock Text="File Transfer Tool" FontSize="12" Foreground="{DynamicResource InvertedTextBrush}"/>
+                        <TextBlock Text="{DynamicResource x.ftp_monitor}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource InvertedTextBrush}"/>
+                        <TextBlock Text="{DynamicResource x.file_transfer_tool}" FontSize="12" Foreground="{DynamicResource InvertedTextBrush}"/>
                     </StackPanel>
                 </Border>
 
                 <!-- Navigation Menu -->
-                <StackPanel Margin="0,20,0,0">
+                <StackPanel Grid.Row="1" Margin="0,20,0,0">
                     <Button x:Name="btnNavMonitor" Style="{StaticResource NavButtonActive}" Click="BtnNavMonitor_Click">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="📡" FontSize="16" Margin="0,0,12,0"/>
-                            <TextBlock Text="Monitor" VerticalAlignment="Center"/>
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE9D9;" FontSize="16" Margin="0,0,12,0"/>
+                            <TextBlock Text="{DynamicResource x.monitor}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="btnNavConnection" Style="{StaticResource NavButton}" Click="BtnNavConnection_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE968;" FontSize="16" Margin="0,0,12,0"/>
+                            <TextBlock Text="{DynamicResource x.connection}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
 
                     <Button x:Name="btnNavAlerts" Style="{StaticResource NavButton}" Click="BtnNavAlerts_Click">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="🔔" FontSize="16" Margin="0,0,12,0"/>
-                            <TextBlock Text="Alerts" VerticalAlignment="Center"/>
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xEA8F;" FontSize="16" Margin="0,0,12,0"/>
+                            <TextBlock Text="{DynamicResource x.alerts}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
 
                     <Button x:Name="btnNavSettings" Style="{StaticResource NavButton}" Click="BtnNavSettings_Click">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="⚙️" FontSize="16" Margin="0,0,12,0"/>
-                            <TextBlock Text="Settings" VerticalAlignment="Center"/>
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE713;" FontSize="16" Margin="0,0,12,0"/>
+                            <TextBlock Text="{DynamicResource x.settings}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
 
                     <Button x:Name="btnNavAbout" Style="{StaticResource NavButton}" Click="BtnNavAbout_Click">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="ℹ️" FontSize="16" Margin="0,0,12,0"/>
-                            <TextBlock Text="About" VerticalAlignment="Center"/>
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE946;" FontSize="16" Margin="0,0,12,0"/>
+                            <TextBlock Text="{DynamicResource x.about}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
 
-                <!-- Bottom Status -->
-                <StackPanel VerticalAlignment="Bottom" Margin="20" Background="{DynamicResource CardBackgroundBrush}"
-                           Height="100">
-                    <Border CornerRadius="4" Padding="12" Background="{DynamicResource StatusInfoBackgroundBrush}">
+                <!-- Bottom Status: pinned to the bottom row, grows with its content -->
+                <Border Grid.Row="2" Margin="16" CornerRadius="8" Padding="12" Background="{DynamicResource StatusInfoBackgroundBrush}">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                                 <Ellipse x:Name="ellipseNavStatus" Width="8" Height="8" Fill="{DynamicResource InfoBrush}" 
                                          VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                <TextBlock x:Name="txtNavStatus" Text="Ready" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                <TextBlock x:Name="txtNavStatus" Text="{DynamicResource x.ready}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
                             </StackPanel>
                             
-                            <TextBlock x:Name="txtNavFiles" Text="No files monitored" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0"/>
-                            <TextBlock x:Name="txtNavRemote" Text="Remote: 0 files" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,1,0,0"/>
-                            <TextBlock x:Name="txtNavErrors" Text="Errors: 0" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,1,0,0"/>
-                            <TextBlock x:Name="txtNavLastCheck" Text="Last: Never" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,1,0,0"/>
-                            <TextBlock x:Name="txtNavLastAlert" Text="Last alert: -" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,1,0,0"/>
+                            <TextBlock x:Name="txtNavFiles" Text="{DynamicResource x.no_files_monitored}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                            <TextBlock x:Name="txtNavRemote" Text="{DynamicResource x.remote_0_files}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,1,0,0"/>
+                            <TextBlock x:Name="txtNavErrors" Text="{DynamicResource x.errors_0}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,1,0,0"/>
+                            <TextBlock x:Name="txtNavLastCheck" Text="{DynamicResource x.last_never}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,1,0,0"/>
+                            <TextBlock x:Name="txtNavLastAlert" Text="{DynamicResource x.last_alert}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,1,0,0"/>
                         </StackPanel>
-                    </Border>
-                </StackPanel>
-            </StackPanel>
+                </Border>
+            </Grid>
         </Border>
 
         <!-- Main Content Area -->
-        <Grid Grid.Column="1" Margin="20">
-            <!-- Toggle button that appears on small windows (moved to top-right) -->
-            <Button x:Name="btnToggleSidebar"  Visibility="Collapsed" Width="40" Height="36" HorizontalAlignment="Right" VerticalAlignment="Top" Click="BtnToggleSidebar_Click" ToolTip="Show menu" Margin="0,8,12,0" Panel.ZIndex="100" Background="Transparent" >
-                <TextBlock Text="☰" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Button>
+        <Grid x:Name="ContentHost" Grid.Column="1" Margin="20">
 
-            <!-- Monitor Page (Default) -->
+            <!-- Monitor Page (Default). Reading order: state -> key figures -> activity log. Setup lives in Settings. -->
             <Grid x:Name="MonitorPage" Visibility="Visible">
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- Page Header -->
-                <StackPanel Grid.Row="0" Margin="0,0,0,20" HorizontalAlignment="Center" MaxWidth="900">
-                    <TextBlock Text="FTP Monitor" Style="{StaticResource PageTitle}" TextAlignment="Center"/>
-                    <TextBlock Text="Monitor and download files from FTP server automatically" 
-                   Style="{StaticResource PageSubtitle}" TextAlignment="Center"/>
-                </StackPanel>
+                <!-- 1. Status hero: what is happening now, and the main actions -->
+                <Border Grid.Row="0" Style="{StaticResource ModernCard}" Margin="0,0,0,16" Padding="22,18">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*" MinWidth="260"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
 
-                <!-- Monitor Content - Responsive Grid -->
-                <Grid Grid.Row="1" x:Name="MainContentGrid">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1*" MinWidth="350" MaxWidth="500"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="1.5*" MinWidth="400"/>
-                    </Grid.ColumnDefinitions>
+                        <Ellipse x:Name="ellipseStatus" Width="16" Height="16" Fill="{DynamicResource InfoBrush}"
+                                 VerticalAlignment="Top" Margin="0,6,14,0"/>
 
-                    <!-- Left Panel: Connection + Settings -->
-                    <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" 
-                      HorizontalScrollBarVisibility="Disabled" Padding="0,0,8,0">
-                        <StackPanel>
-                            <!-- Connection Settings -->
-                            <Border Style="{StaticResource ModernCard}">
-                                <StackPanel>
-                                    <TextBlock Text="Server Connection" Style="{StaticResource HeaderText}" 
-                                   FontSize="16" FontWeight="SemiBold"/>
-
-                                    <StackPanel Margin="0,12,0,0">
-                                        <!-- Server & Port Row -->
-                                        <Grid Margin="0,0,0,12">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="8"/>
-                                                <ColumnDefinition Width="100"/>
-                                            </Grid.ColumnDefinitions>
-
-                                            <StackPanel Grid.Column="0">
-                                                <TextBlock Text="Server Address" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
-                                                <TextBox x:Name="txtHost" Style="{StaticResource ModernTextBox}" 
-                                             ToolTip="FTP server hostname or IP address"/>
-                                            </StackPanel>
-
-                                            <StackPanel Grid.Column="2">
-                                                <TextBlock Text="Port" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
-                                                <TextBox x:Name="txtPort" Text="21" Style="{StaticResource ModernTextBox}"
-                                             ToolTip="FTP port (default: 21)"/>
-                                            </StackPanel>
-                                        </Grid>
-
-                                        <!-- Username -->
-                                        <StackPanel Margin="0,0,0,12">
-                                            <TextBlock Text="Username" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
-                                            <TextBox x:Name="txtUsername" Style="{StaticResource ModernTextBox}"/>
-                                        </StackPanel>
-
-                                        <!-- Password -->
-                                        <StackPanel Margin="0,0,0,12">
-                                            <TextBlock Text="Password" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
-                                            <PasswordBox x:Name="txtPassword" Style="{StaticResource ModernPasswordBox}"/>
-                                        </StackPanel>
-
-                                        <!-- Remote Folder & Test Button -->
-                                        <Grid Margin="0,0,0,0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="8"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-
-                                            <StackPanel Grid.Column="0">
-                                                <TextBlock Text="Remote Path" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
-                                                <TextBox x:Name="txtRemoteFolder" Text="/" Style="{StaticResource ModernTextBox}"
-                                             ToolTip="Remote folder path (e.g., /incoming)"/>
-                                            </StackPanel>
-
-                                            <!-- Updated: Test button with clearer tooltip and small caption -->
-                                            <StackPanel Grid.Column="2" Margin="0,20,0,0" HorizontalAlignment="Right">
-                                                <Button x:Name="btnTestConnection" Click="BtnTestConnection_Click" 
-                                                Style="{StaticResource SecondaryButton}" Padding="12,8"
-                                                ToolTip="Test connection to FTP server. On success the host, username and password will be saved securely to Windows Credential Manager.">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="🔗" Margin="0,0,6,0"/>
-                                                        <TextBlock Text="Test"/>
-                                                    </StackPanel>
-                                                </Button>
-                    <TextBlock Text="(Test also saves credentials if it succeeds)" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="4,6,0,0" HorizontalAlignment="Center" TextWrapping="Wrap" Width="140" TextAlignment="Center"/>
-                                            </StackPanel>
-                                        </Grid>
-                                    </StackPanel>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Download Settings -->
-                            <Border Style="{StaticResource ModernCard}">
-                                <StackPanel>
-                                    <TextBlock Text="Download Settings" Style="{StaticResource HeaderText}" 
-                                   FontSize="16" FontWeight="SemiBold"/>
-
-                                    <StackPanel Margin="0,12,0,0">
-                                        <!-- Local Folder -->
-                                        <StackPanel Margin="0,0,0,12">
-                                            <TextBlock Text="Local Download Folder" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="8"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-
-                                                <TextBox x:Name="txtLocalFolder" Grid.Column="0" Style="{StaticResource ModernTextBox}"/>
-                                                <Button x:Name="btnBrowse" Grid.Column="2" Click="BtnBrowse_Click" 
-                                            Style="{StaticResource SecondaryButton}" Padding="10,8" ToolTip="Browse Download Folder">
-                                                    <TextBlock Text="📂"/>
-                                                </Button>
-                                            </Grid>
-                                        </StackPanel>
-
-                                        <!-- Check Interval -->
-                                        <StackPanel Margin="0,0,0,12">
-                                            <TextBlock Text="Check Interval" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBox x:Name="txtInterval" Width="auto" MaxWidth="100" Text="30" 
-                                             Style="{StaticResource ModernTextBox}"
-                                             ToolTip="How often to check for new files (in seconds)"/>
-                                                <TextBlock Text="seconds" Style="{StaticResource LabelText}" 
-                                               Margin="10,0,0,0" VerticalAlignment="Center"/>
-                                            </StackPanel>
-                                        </StackPanel>
-
-                                        <!-- Delete After Download -->
-                                        <CheckBox x:Name="chkDeleteAfterDownload" 
-                                      Content="Delete files after download" 
-                                      FontSize="14" Margin="0,4,0,0"
-                                      ToolTip="Remove files from server after successful download"/>
-                                    </StackPanel>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Control Buttons -->
-                            <Border Style="{StaticResource ModernCard}">
-                                <StackPanel>
-                                    <TextBlock Text="Controls" Style="{StaticResource HeaderText}" 
-                                   FontSize="16" FontWeight="SemiBold"/>
-
-                                    <!-- Primary Actions -->
-                                    <UniformGrid Columns="2" Rows="1" Margin="0,12,0,8">
-                                        <Button x:Name="btnStart" Click="BtnStart_Click" 
-                                    Style="{StaticResource ModernButton}" Margin="0,0,4,0">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="▶" Margin="0,0,6,0" FontSize="14"/>
-                                                <TextBlock Text="Start Monitor"/>
-                                            </StackPanel>
-                                        </Button>
-
-                                        <Button x:Name="btnStop" Click="BtnStop_Click" IsEnabled="False" 
-                                    Style="{StaticResource DangerButton}" Margin="4,0,0,0">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="⏹" Margin="0,0,6,0" FontSize="14"/>
-                                                <TextBlock Text="Stop"/>
-                                            </StackPanel>
-                                        </Button>
-                                    </UniformGrid>
-
-                                    <!-- Secondary Actions -->
-                                    <UniformGrid Columns="3" Rows="1">
-                                        <Button x:Name="btnCheckNow" Click="BtnCheckNow_Click" 
-                                    Style="{StaticResource SecondaryButton}" Margin="0,0,4,0" Padding="8,8" ToolTip="Check Now">
-                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                                <TextBlock Text="🔄" FontSize="14"/>
-                                            </StackPanel>
-                                        </Button>
-
-                                        <Button x:Name="btnClearLog" Click="BtnClearLog_Click" 
-                                    Style="{StaticResource SecondaryButton}" Margin="2,0" Padding="8,8" ToolTip="Clear Logs">
-                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                                <TextBlock Text="🗑️" FontSize="14"/>
-                                            </StackPanel>
-                                        </Button>
-
-                                        <Button x:Name="btnOpenLogFolder" Click="BtnOpenLogFolder_Click" 
-                                    Style="{StaticResource SecondaryButton}" Margin="4,0,0,0" Padding="8,8" ToolTip="Open Logs Folder">
-                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                                <TextBlock Text="📂" FontSize="14"/>
-                                            </StackPanel>
-                                        </Button>
-                                    </UniformGrid>
-
-                                    <!-- Status Bar -->
-                                    <Border Background="{DynamicResource SecondaryBackgroundBrush}" CornerRadius="6" Padding="12" Margin="0,12,0,0">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-
-                                            <StackPanel Grid.Column="0">
-                                                <TextBlock x:Name="lblStatus" Text="Ready" 
-                                               Style="{StaticResource StatusText}" 
-                                               FontWeight="SemiBold" FontSize="13"/>
-                                            </StackPanel>
-
-                                            <StackPanel Grid.Column="1">
-                                                <TextBlock x:Name="lblDownloaded" Text="0 files" 
-                                               Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold" FontSize="13"/>
-                                            </StackPanel>
-                                        </Grid>
-                                    </Border>
-                                </StackPanel>
-                            </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="txtStatusText" Text="{DynamicResource x.stopped}" FontSize="22" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="txtStatusDetail" Text="{DynamicResource x.press_start_to_begin_watching_the_remote_folder}"
+                                       FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}"
+                                       Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="txtStatusActivity" FontSize="12" Foreground="{DynamicResource AccentTextBrush}"
+                                       Margin="0,6,0,0" TextWrapping="Wrap"/>
+                            <Button x:Name="btnEditConnection" Click="BtnNavConnection_Click" Style="{StaticResource LinkButton}"
+                                    Margin="0,8,0,0" ToolTip="{DynamicResource x.open_the_settings_page_to_change_the_server_conn}">
+                                <TextBlock Text="{DynamicResource x.edit_connection_settings}" FontSize="13" Foreground="{DynamicResource AccentTextBrush}"/>
+                            </Button>
                         </StackPanel>
-                    </ScrollViewer>
 
-                    <!-- Splitter -->
-                    <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Center" 
-                      VerticalAlignment="Stretch" Background="Transparent" 
-                      ShowsPreview="True" Margin="4,0"/>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                            <Button x:Name="btnCheckNow" Click="BtnCheckNow_Click" Style="{StaticResource SecondaryButton}"
+                                    Margin="0,0,8,0" ToolTip="{DynamicResource x.check_the_server_for_new_files_now}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE72C;" Margin="0,0,6,0"/>
+                                    <TextBlock Text="{DynamicResource x.check_now}"/>
+                                </StackPanel>
+                            </Button>
 
-                    <!-- Right Panel: Status & Activity Log -->
-                    <Grid Grid.Column="2" Margin="8,0,0,0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
+                            <Button x:Name="btnStart" Click="BtnStart_Click" Style="{StaticResource ModernButton}" Margin="0,0,8,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE768;" Margin="0,0,8,0" FontSize="14"/>
+                                    <TextBlock Text="{DynamicResource x.start_monitoring}"/>
+                                </StackPanel>
+                            </Button>
 
-                        <!-- Status Overview - Compact Design -->
-                        <Border Grid.Row="0" Style="{StaticResource ModernCard}" Padding="16,14">
-                            <StackPanel>
-                                <TextBlock Text="Status Overview" Style="{StaticResource HeaderText}" 
-                               FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10"/>
-
-                                <Grid>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" MinWidth="100"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-
-                                    <!-- Current Status with Indicator -->
-                                    <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Margin="0,0,0,8">
-                                        <Ellipse x:Name="ellipseStatus" Width="12" Height="12" 
-                                     Fill="{DynamicResource InfoBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                        <TextBlock Text="Status:" FontWeight="SemiBold" 
-                                       Style="{StaticResource LabelText}"/>
-                                    </StackPanel>
-                                    <TextBlock Grid.Row="0" Grid.Column="1" x:Name="txtStatusText" 
-                                   Text="Idle" Style="{StaticResource StatusText}" 
-                                   FontWeight="SemiBold" Margin="0,0,0,8" VerticalAlignment="Center"/>
-
-                                    <!-- Last Check -->
-                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Last check:" 
-                                   FontWeight="SemiBold" Style="{StaticResource LabelText}" 
-                                   Margin="22,0,0,8"/>
-                                    <TextBlock Grid.Row="1" Grid.Column="1" x:Name="txtLastCheck" 
-                                   Text="-" Style="{StaticResource StatusText}" 
-                                   Margin="0,0,0,8"/>
-
-                                    <!-- Last Error -->
-                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Last error:" 
-                                   FontWeight="SemiBold" Style="{StaticResource LabelText}" 
-                                   Margin="22,0,0,0" VerticalAlignment="Top"/>
-                                    <TextBlock Grid.Row="2" Grid.Column="1" x:Name="txtLastError" 
-                                   Text="-" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" 
-                                   Style="{StaticResource StatusText}" MaxHeight="60"
-                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-
-                                    <!-- Last Alert (new) -->
-                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Last alert:" 
-                                   FontWeight="SemiBold" Style="{StaticResource LabelText}" 
-                                   Margin="22,0,0,0" VerticalAlignment="Top"/>
-                                    <TextBlock Grid.Row="3" Grid.Column="1" x:Name="txtLastAlert" 
-                                   Text="-" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" 
-                                   Style="{StaticResource StatusText}" MaxHeight="60"
-                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Activity Log -->
-                        <Border Grid.Row="1" Style="{StaticResource ModernCard}" Margin="0,8,0,0">
-                            <DockPanel>
-                                <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
-                                    <TextBlock Text="Activity Log" Style="{StaticResource HeaderText}" 
-                                   FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                    <Button x:Name="btnJumpToLatest" HorizontalAlignment="Right" 
-                                Visibility="Collapsed" Click="BtnJumpToLatest_Click" 
-                                Style="{StaticResource SecondaryButton}" Padding="8,4"
-                                FontSize="12">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="↓" Margin="0,0,4,0"/>
-                                            <TextBlock Text="Latest"/>
-                                        </StackPanel>
-                                    </Button>
-                                </Grid>
-
-                                <!-- Log ListBox with better styling -->
-                                <Border BorderBrush="{DynamicResource SecondaryBorderBrush}" BorderThickness="1" CornerRadius="4" 
-                            Background="{DynamicResource SecondaryBackgroundBrush}">
-                                    <ListBox x:Name="lstLog" 
-                                 ItemsSource="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=DisplayedLogEntriesPublic}"
-                                 ItemTemplate="{StaticResource LogEntryTemplate}" 
-                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                 VirtualizingPanel.IsVirtualizing="True"
-                                 VirtualizingPanel.VirtualizationMode="Recycling"
-                                 ScrollViewer.CanContentScroll="True"
-                                 Background="Transparent"
-                                 BorderThickness="0">
-                                        <ListBox.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <VirtualizingStackPanel />
-                                            </ItemsPanelTemplate>
-                                        </ListBox.ItemsPanel>
-                                    </ListBox>
-                                </Border>
-                            </DockPanel>
-                        </Border>
+                            <Button x:Name="btnStop" Click="BtnStop_Click" IsEnabled="False" Style="{StaticResource DangerButton}" Margin="0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE71A;" Margin="0,0,8,0" FontSize="14"/>
+                                    <TextBlock Text="{DynamicResource x.stop}"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
                     </Grid>
-                </Grid>
+                </Border>
+
+                <!-- 2. Key figures, one row -->
+                <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,16">
+                    <Border Style="{StaticResource StatTile}" Margin="0,0,12,0">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource x.files_downloaded}" Style="{StaticResource StatLabel}"/>
+                            <TextBlock x:Name="lblDownloaded" Text="0" Style="{StaticResource StatValue}" FontSize="20"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource StatTile}" Margin="0,0,12,0">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource x.last_check}" Style="{StaticResource StatLabel}"/>
+                            <TextBlock x:Name="txtLastCheck" Text="-" Style="{StaticResource StatValue}" FontSize="20"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource StatTile}" Margin="0,0,12,0">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource x.last_error}" Style="{StaticResource StatLabel}"/>
+                            <TextBlock x:Name="txtLastError" Text="-" Style="{StaticResource StatValue}"
+                                       Foreground="{DynamicResource DangerBrush}" MaxHeight="48"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource StatTile}" Margin="0">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource x.last_alert_2}" Style="{StaticResource StatLabel}"/>
+                            <TextBlock x:Name="txtLastAlert" Text="-" Style="{StaticResource StatValue}"
+                                       Foreground="{DynamicResource WarningBrush}" MaxHeight="48"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <!-- 3. Activity log: full width, takes the remaining height -->
+                <Border Grid.Row="2" Style="{StaticResource ModernCard}" Margin="0">
+                    <DockPanel>
+                        <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Text="{DynamicResource x.activity_log}" Style="{StaticResource CardTitle}" Margin="0"/>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button x:Name="btnJumpToLatest" Visibility="Collapsed" Click="BtnJumpToLatest_Click"
+                                        Style="{StaticResource SecondaryButton}" Padding="10,4" FontSize="12" MinWidth="0"
+                                        Margin="0,0,6,0" Content="{DynamicResource x.latest}" ToolTip="{DynamicResource x.scroll_to_the_newest_entry}"/>
+                                <Button x:Name="btnClearLog" Click="BtnClearLog_Click"
+                                        Style="{StaticResource SecondaryButton}" Padding="10,4" FontSize="12" MinWidth="0"
+                                        Margin="0,0,6,0" Content="{DynamicResource x.clear}" ToolTip="{DynamicResource x.clear_the_activity_log}"/>
+                                <Button x:Name="btnOpenLogFolder" Click="BtnOpenLogFolder_Click"
+                                        Style="{StaticResource SecondaryButton}" Padding="10,4" FontSize="12" MinWidth="0"
+                                        Content="{DynamicResource x.open_folder}" ToolTip="{DynamicResource x.open_the_logs_folder}"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Border BorderBrush="{DynamicResource SecondaryBorderBrush}" BorderThickness="1"
+                                CornerRadius="6" Background="{DynamicResource SecondaryBackgroundBrush}">
+                            <ListBox x:Name="lstLog"
+                                     ItemsSource="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=DisplayedLogEntriesPublic}"
+                                     ItemTemplate="{StaticResource LogEntryTemplate}"
+                                     FontFamily="Consolas" FontSize="13"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     VirtualizingPanel.IsVirtualizing="True"
+                                     VirtualizingPanel.VirtualizationMode="Recycling"
+                                     ScrollViewer.CanContentScroll="True"
+                                     Background="Transparent"
+                                     BorderThickness="0">
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel />
+                                    </ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
+                            </ListBox>
+                        </Border>
+                    </DockPanel>
+                </Border>
             </Grid>
 
             <!-- Settings Page -->
@@ -424,167 +243,359 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- Page Header -->
-                <StackPanel Grid.Row="0" Margin="0,0,0,20">
-                    <TextBlock Text="Settings" Style="{StaticResource PageTitle}"/>
-                    <TextBlock Text="Configure application preferences and advanced options" Style="{StaticResource PageSubtitle}"/>
-                </StackPanel>
 
                 <!-- Settings Content -->
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                    <StackPanel MaxWidth="600" HorizontalAlignment="Left">
+                    <ui:AutoGridPanel MinColumnWidth="420" MaxColumns="2" MaxWidth="1200" HorizontalAlignment="Left" VerticalAlignment="Top">
                         <!-- General Settings -->
-                        <Border Style="{StaticResource ModernCard}">
+                        <Border Style="{StaticResource ModernCard}" Margin="0">
                             <StackPanel>
-                                <TextBlock Text="🎛️ General Settings" Style="{StaticResource HeaderText}"/>
-                                <CheckBox x:Name="chkAutoStart" Content="Start application with Windows" FontSize="14" Margin="0,0,0,12" ToolTip="Add or remove FTP Monitor from Windows startup. When enabled the app will be launched automatically when you sign in."/>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                                    <TextBlock VerticalAlignment="Center" Text="Startup behavior:" Margin="0,0,12,0"/>
-                                    <ComboBox x:Name="cmbStartupMode" Width="220" FontSize="14" ToolTip="Choose whether the app should open the main window or start minimized to tray when launched by Windows at login.">
-                                        <ComboBoxItem Content="Open window"/>
-                                        <ComboBoxItem Content="Start minimized to tray"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE713;" FontSize="18" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{DynamicResource x.general_settings}" Style="{StaticResource HeaderText}" Margin="0"/>
+                                </StackPanel>
+
+                                <CheckBox x:Name="chkAutoStart" FontSize="14" Margin="0,0,0,12" ToolTip="{DynamicResource x.add_or_remove_ftp_monitor_from_windows_startup_w}"><TextBlock Text="{DynamicResource x.start_application_with_windows}" TextWrapping="Wrap"/></CheckBox>
+
+                                <StackPanel Margin="0,0,0,14">
+                                    <TextBlock Text="{DynamicResource x.startup_behavior}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                    <ComboBox x:Name="cmbStartupMode" MinWidth="220" MaxWidth="320" HorizontalAlignment="Left" FontSize="14" ToolTip="{DynamicResource x.choose_whether_the_app_should_open_the_main_wind}">
+                                        <ComboBoxItem Content="{DynamicResource x.open_window}"/>
+                                        <ComboBoxItem Content="{DynamicResource x.start_minimized_to_tray}"/>
                                     </ComboBox>
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                                    <TextBlock VerticalAlignment="Center" Text="Theme:" Margin="0,0,12,0"/>
-                                    <ComboBox x:Name="cmbTheme" Width="220" FontSize="14" ToolTip="Select application theme (Light or Dark)">
+
+                                <StackPanel Margin="0,0,0,14">
+                                    <TextBlock Text="{DynamicResource x.theme}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                    <ComboBox x:Name="cmbTheme" MinWidth="220" MaxWidth="320" HorizontalAlignment="Left" FontSize="14" ToolTip="{DynamicResource x.select_application_theme_light_or_dark}">
                                         <ComboBoxItem Content="Light"/>
                                         <ComboBoxItem Content="Dark"/>
                                     </ComboBox>
                                 </StackPanel>
-                                <CheckBox x:Name="chkMinimizeToTray" Content="Minimize to system tray when closed" FontSize="14" Margin="0,0,0,12" ToolTip="When enabled, closing the window hides the app to the system tray. Use the tray icon to restore or exit."/>
-                                <CheckBox x:Name="chkStartMonitoringOnLaunch" Content="Start monitoring automatically when application starts" FontSize="14" Margin="0,0,0,12"/>
-                                <!--<CheckBox Content="Show desktop notifications for downloads" FontSize="14" Margin="0,0,0,12"/>-->
-                                <!--<CheckBox Content="Play sound when files are downloaded" FontSize="14"/>-->
+
+                                <StackPanel Margin="0,0,0,14">
+                                    <TextBlock Text="{DynamicResource x.language}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                    <ComboBox x:Name="cmbLanguage" MinWidth="220" MaxWidth="320" HorizontalAlignment="Left" FontSize="14" ToolTip="{DynamicResource x.choose_the_interface_language_automatic_english}">
+                                        <ComboBoxItem Content="Türkçe" Tag="tr"/>
+                                        <ComboBoxItem Content="English" Tag="en"/>
+                                    </ComboBox>
+                                </StackPanel>
+
+<CheckBox x:Name="chkMinimizeToTray" FontSize="14" Margin="0,0,0,12" ToolTip="{DynamicResource x.when_enabled_closing_the_window_hides_the_app_to}"><TextBlock Text="{DynamicResource x.minimize_to_system_tray_when_closed}" TextWrapping="Wrap"/></CheckBox>
+<CheckBox x:Name="chkStartMonitoringOnLaunch" FontSize="14" Margin="0,0,0,12"><TextBlock Text="{DynamicResource x.start_monitoring_automatically_when_application}" TextWrapping="Wrap"/></CheckBox>
                             </StackPanel>
                         </Border>
 
                         <!-- FTP Settings -->
-                        <Border Style="{StaticResource ModernCard}">
+                        <Border Style="{StaticResource ModernCard}" Margin="0">
                             <StackPanel>
-                                <TextBlock Text="⚡ FTP Settings" Style="{StaticResource HeaderText}"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE703;" FontSize="18" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{DynamicResource x.ftp_settings}" Style="{StaticResource HeaderText}" Margin="0"/>
+                                </StackPanel>
 
-                                <Grid>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="200"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Connection timeout:" Style="{StaticResource LabelText}" Margin="0,0,10,12"/>
-                                    <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,12">
-                                        <TextBox x:Name="txtConnectionTimeout" Width="auto" MaxWidth="100" Text="30" Style="{StaticResource ModernTextBox}"/>
-                                        <TextBlock Text="seconds" Style="{StaticResource LabelText}" Margin="10,0,0,0"/>
+                                <StackPanel Margin="0,0,0,14">
+                                    <TextBlock Text="{DynamicResource x.connection_timeout}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBox x:Name="txtConnectionTimeout" Width="110" Text="30" Style="{StaticResource ModernTextBox}"/>
+                                        <TextBlock Text="{DynamicResource x.seconds}" Style="{StaticResource LabelText}" Margin="10,0,0,0"/>
                                     </StackPanel>
+                                </StackPanel>
 
-                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Max retry attempts:" Style="{StaticResource LabelText}" Margin="0,0,10,12"/>
-                                    <TextBox x:Name="txtMaxRetries" Grid.Row="1" Grid.Column="1" Width="auto" MaxWidth="100" Text="3" Style="{StaticResource ModernTextBox}" HorizontalAlignment="Left" Margin="0,0,0,12"/>
+                                <StackPanel Margin="0,0,0,14">
+                                    <TextBlock Text="{DynamicResource x.max_retry_attempts}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                    <TextBox x:Name="txtMaxRetries" Width="110" HorizontalAlignment="Left" Text="3" Style="{StaticResource ModernTextBox}"/>
+                                </StackPanel>
 
-                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Passive FTP mode:" Style="{StaticResource LabelText}" Margin="0,0,10,0"/>
-                                    <CheckBox x:Name="chkUsePassiveMode" Grid.Row="3" Grid.Column="1" Content="Use passive mode (recommended)" FontSize="14"/>
-                                </Grid>
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource x.passive_ftp_mode}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                    <CheckBox x:Name="chkUsePassiveMode" FontSize="14" Margin="0"><TextBlock Text="{DynamicResource x.use_passive_mode_recommended}" TextWrapping="Wrap"/></CheckBox>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 
-                        <!-- File Handling -->
-                        <Border Style="{StaticResource ModernCard}">
+                        <!-- File Handling (not implemented yet: controls are disabled) -->
+                        <Border Style="{StaticResource ModernCard}" Margin="0">
                             <StackPanel>
-                                <TextBlock Text="📄 File Handling" Style="{StaticResource HeaderText}"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE8A5;" FontSize="18" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{DynamicResource x.file_handling}" Style="{StaticResource HeaderText}" Margin="0"/>
+                                </StackPanel>
+                                <TextBlock Text="{DynamicResource x.these_options_are_not_implemented_yet_and_have_n}" FontSize="12" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,-10,0,14"/>
 
-                                <Grid>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="200"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,0,14">
+                                    <TextBlock Text="{DynamicResource x.file_filters}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                    <TextBox Text="*.txt;*.pdf;*.doc" Style="{StaticResource ModernTextBox}" IsEnabled="False"/>
+                                </StackPanel>
 
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="File filters:" Style="{StaticResource LabelText}" Margin="0,0,10,12"/>
-                                    <TextBox Grid.Row="0" Grid.Column="1" Text="*.txt;*.pdf;*.doc" Style="{StaticResource ModernTextBox}" Margin="0,0,0,12"/>
-
-                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Duplicate handling:" Style="{StaticResource LabelText}" Margin="0,0,10,12"/>
-                                    <ComboBox Grid.Row="1" Grid.Column="1" SelectedIndex="0" Margin="0,0,0,12">
-                                        <ComboBoxItem Content="Skip existing files"/>
-                                        <ComboBoxItem Content="Overwrite existing files"/>
-                                        <ComboBoxItem Content="Rename with timestamp"/>
+                                <StackPanel Margin="0,0,0,14">
+                                    <TextBlock Text="{DynamicResource x.duplicate_handling}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                    <ComboBox SelectedIndex="0" MinWidth="220" MaxWidth="320" HorizontalAlignment="Left" IsEnabled="False">
+                                        <ComboBoxItem Content="{DynamicResource x.skip_existing_files}"/>
+                                        <ComboBoxItem Content="{DynamicResource x.overwrite_existing_files}"/>
+                                        <ComboBoxItem Content="{DynamicResource x.rename_with_timestamp}"/>
                                     </ComboBox>
+                                </StackPanel>
 
-                                    <CheckBox Grid.Row="2" Grid.ColumnSpan="2" Content="Create subfolders based on date" FontSize="14"/>
-                                </Grid>
+                                <CheckBox FontSize="14" IsEnabled="False">
+                                    <TextBlock Text="{DynamicResource x.create_subfolders_based_on_date}" TextWrapping="Wrap"/>
+                                </CheckBox>
                             </StackPanel>
                         </Border>
 
                         <!-- Logging Settings -->
-                        <Border Style="{StaticResource ModernCard}">
+                        <Border Style="{StaticResource ModernCard}" Margin="0">
                             <StackPanel>
-                                <TextBlock Text="📝 Logging Settings" Style="{StaticResource HeaderText}"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE81C;" FontSize="18" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{DynamicResource x.logging_settings}" Style="{StaticResource HeaderText}" Margin="0"/>
+                                </StackPanel>
 
-                                <Grid>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="200"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,0,14">
+                                    <TextBlock Text="{DynamicResource x.write_logs_to_file}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                    <CheckBox x:Name="chkLogToFile" FontSize="14" Margin="0"><TextBlock Text="{DynamicResource x.enable_writing_logs_to_activity_log_file}" TextWrapping="Wrap"/></CheckBox>
+                                </StackPanel>
 
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Write logs to file:" Style="{StaticResource LabelText}" Margin="0,0,10,12"/>
-                                    <CheckBox x:Name="chkLogToFile" Grid.Row="0" Grid.Column="1" Content="Enable writing logs to activity log file" FontSize="14" Margin="0,0,0,12"/>
-
-                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Minimum log level:" Style="{StaticResource LabelText}" Margin="0,0,10,12"/>
-                                    <ComboBox x:Name="cmbMinimumLogLevel" Grid.Row="1" Grid.Column="1" Width="200" Margin="0,0,0,12">
+                                <StackPanel Margin="0,0,0,14">
+                                    <TextBlock Text="{DynamicResource x.minimum_log_level}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                    <ComboBox x:Name="cmbMinimumLogLevel" MinWidth="220" MaxWidth="320" HorizontalAlignment="Left" FontSize="14">
                                         <ComboBoxItem Content="Debug"/>
                                         <ComboBoxItem Content="Info"/>
                                         <ComboBoxItem Content="Warning"/>
                                         <ComboBoxItem Content="Error"/>
                                     </ComboBox>
+                                </StackPanel>
 
-                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Log retention (days):" Style="{StaticResource LabelText}" Margin="0,0,10,12"/>
-                                    <TextBox x:Name="txtLogRetentionDays" Grid.Row="2" Grid.Column="1" Width="80" Text="30" Style="{StaticResource ModernTextBox}" HorizontalAlignment="Left" Margin="0,0,0,12"/>
+                                <StackPanel Margin="0,0,0,14">
+                                    <TextBlock Text="{DynamicResource x.log_retention_days}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                    <TextBox x:Name="txtLogRetentionDays" Width="110" HorizontalAlignment="Left" Text="30" Style="{StaticResource ModernTextBox}"/>
+                                </StackPanel>
 
-                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Max UI log lines:" Style="{StaticResource LabelText}" Margin="0,0,10,0"/>
-                                    <TextBox x:Name="txtMaxLogLines" Grid.Row="3" Grid.Column="1" Width="120" Style="{StaticResource ModernTextBox}"/>
-                                </Grid>
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource x.max_ui_log_lines}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                    <TextBox x:Name="txtMaxLogLines" Width="130" HorizontalAlignment="Left" Style="{StaticResource ModernTextBox}"/>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 
                         <!-- Saved Credentials Management -->
-                        <Border Style="{StaticResource ModernCard}">
+                        <Border Style="{StaticResource ModernCard}" Margin="0">
                             <StackPanel>
-                                <TextBlock Text="🔐 Saved Credentials" Style="{StaticResource HeaderText}"/>
-                                <TextBlock Text="Manage saved FTP credentials stored in Windows Credential Manager." Margin="0,0,0,8" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE72E;" FontSize="18" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{DynamicResource x.saved_credentials}" Style="{StaticResource HeaderText}" Margin="0"/>
+                                </StackPanel>
+                                <TextBlock Text="{DynamicResource x.manage_saved_ftp_credentials_stored_in_windows_c}" TextWrapping="Wrap"
+                                           Margin="0,0,0,8" Foreground="{DynamicResource SecondaryTextBrush}"/>
 
-                                <Grid>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="*"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
+                                <ListBox x:Name="lstSavedCredentials" MinHeight="100" Margin="0,8,0,12"
+                                         Background="Transparent" BorderThickness="0"
+                                         Foreground="{DynamicResource PrimaryTextBrush}"/>
 
-                                    <ListBox x:Name="lstSavedCredentials" Grid.Row="1" MinHeight="100" Margin="0,8,0,8"
-                                             Background="Transparent" BorderThickness="0"
-                                             Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                                    <Button x:Name="btnRefreshCredentials" Click="BtnRefreshCredentials_Click" Style="{StaticResource SecondaryButton}"
+                                            Margin="0,0,8,0" Content="{DynamicResource settings.refresh}"/>
+                                    <Button x:Name="btnDeleteCredential" Click="BtnDeleteSavedCredential_Click" Style="{StaticResource DangerButton}"
+                                            Content="{DynamicResource settings.delete_selected}"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </ui:AutoGridPanel>
+                </ScrollViewer>
+            </Grid>
 
-                                    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Left">
-                                        <Button x:Name="btnRefreshCredentials" Click="BtnRefreshCredentials_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0">Refresh</Button>
-                                        <Button x:Name="btnDeleteCredential" Click="BtnDeleteSavedCredential_Click" Style="{StaticResource DangerButton}">Delete Selected</Button>
+            <!-- Connection page: server, credentials and downloads. A tab of its own so first-time setup is easy to find. -->
+            <Grid x:Name="ConnectionPage" Visibility="Collapsed">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ui:AutoGridPanel MinColumnWidth="380" MaxColumns="2" MaxWidth="1200" HorizontalAlignment="Left" VerticalAlignment="Top">
+                        <!-- Setup steps: what to configure, in order, with live status -->
+                        <Border Style="{StaticResource ModernCard}" Margin="0" Background="{DynamicResource StatusInfoBackgroundBrush}">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource x.setup_in_five_steps}" Style="{StaticResource CardTitle}"/>
+                                <TextBlock x:Name="txtSetupProgress" Text="0" FontSize="12"
+                                           Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,14"/>
+
+                                <Grid Margin="0,0,0,14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="stepStatus1" Grid.Column="0" Text="○" FontSize="16" Width="24"
+                                               Margin="0,-1,8,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{DynamicResource setup.s1_title}" FontWeight="SemiBold" FontSize="14"/>
+                                        <TextBlock Text="{DynamicResource setup.s1_desc}" FontSize="13" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                                        <TextBlock Text="{DynamicResource setup.s1_example}" FontSize="12" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource AccentTextBrush}" Margin="0,4,0,0"/>
                                     </StackPanel>
                                 </Grid>
+                                <Grid Margin="0,0,0,14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="stepStatus2" Grid.Column="0" Text="○" FontSize="16" Width="24"
+                                               Margin="0,-1,8,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{DynamicResource setup.s2_title}" FontWeight="SemiBold" FontSize="14"/>
+                                        <TextBlock Text="{DynamicResource setup.s2_desc}" FontSize="13" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                                        <TextBlock Text="{DynamicResource setup.s2_example}" FontSize="12" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource AccentTextBrush}" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid Margin="0,0,0,14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="stepStatus3" Grid.Column="0" Text="○" FontSize="16" Width="24"
+                                               Margin="0,-1,8,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{DynamicResource setup.s3_title}" FontWeight="SemiBold" FontSize="14"/>
+                                        <TextBlock Text="{DynamicResource setup.s3_desc}" FontSize="13" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                                        <TextBlock Text="{DynamicResource setup.s3_example}" FontSize="12" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource AccentTextBrush}" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid Margin="0,0,0,14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="stepStatus4" Grid.Column="0" Text="○" FontSize="16" Width="24"
+                                               Margin="0,-1,8,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{DynamicResource setup.s4_title}" FontWeight="SemiBold" FontSize="14"/>
+                                        <TextBlock Text="{DynamicResource setup.s4_desc}" FontSize="13" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                                        <TextBlock Text="{DynamicResource setup.s4_example}" FontSize="12" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource AccentTextBrush}" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid Margin="0,0,0,14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="stepStatus5" Grid.Column="0" Text="○" FontSize="16" Width="24"
+                                               Margin="0,-1,8,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{DynamicResource setup.s5_title}" FontWeight="SemiBold" FontSize="14"/>
+                                        <TextBlock Text="{DynamicResource setup.s5_desc}" FontSize="13" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0"/>
+                                        <TextBlock Text="{DynamicResource setup.s5_example}" FontSize="12" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource AccentTextBrush}" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <TextBlock x:Name="txtSetupDone" Text="{DynamicResource setup.all_done}" Visibility="Collapsed"
+                                           TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}"
+                                           Margin="0,0,0,12"/>
+                                <Button x:Name="btnSetupGoMonitor" Click="BtnNavMonitor_Click" Style="{StaticResource SecondaryButton}"
+                                        Margin="0" HorizontalAlignment="Left">
+                                    <TextBlock Text="{DynamicResource setup.go_monitor}"/>
+                                </Button>
                             </StackPanel>
                         </Border>
 
-                    </StackPanel>
+                        <!-- Server connection (moved here from the Monitor page) -->
+                        <Border Style="{StaticResource ModernCard}" Margin="0">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource x.server_connection}" Style="{StaticResource HeaderText}"/>
+
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="12"/>
+                                        <ColumnDefinition Width="96"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="{DynamicResource x.server_address}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                        <TextBox x:Name="txtHost" Style="{StaticResource ModernTextBox}"
+                                                 ToolTip="{DynamicResource x.ftp_server_hostname_or_ip_address}"/>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="{DynamicResource x.port}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                        <TextBox x:Name="txtPort" Text="21" Style="{StaticResource ModernTextBox}"
+                                                 ToolTip="{DynamicResource x.ftp_port_default_21}"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel Margin="0,0,0,12">
+                                    <TextBlock Text="{DynamicResource x.username}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                    <TextBox x:Name="txtUsername" Style="{StaticResource ModernTextBox}"/>
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,0,12">
+                                    <TextBlock Text="{DynamicResource x.password}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                    <PasswordBox x:Name="txtPassword" Style="{StaticResource ModernPasswordBox}"/>
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,0,16">
+                                    <TextBlock Text="{DynamicResource x.remote_path}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                    <TextBox x:Name="txtRemoteFolder" Text="/" Style="{StaticResource ModernTextBox}"
+                                             ToolTip="{DynamicResource x.remote_folder_path_e_g_incoming}"/>
+                                </StackPanel>
+
+                                <StackPanel>
+                                    <Button x:Name="btnTestConnection" Click="BtnTestConnection_Click" HorizontalAlignment="Left" Margin="0"
+                                            Style="{StaticResource SecondaryButton}" Padding="16,8"
+                                            ToolTip="{DynamicResource x.test_connection_to_ftp_server_on_success_the_hos}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource Icon}" Text="&#xE71B;" Margin="0,0,6,0"/>
+                                            <TextBlock Text="{DynamicResource x.test_connection}"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBlock Text="{DynamicResource x.credentials_are_saved_to_windows_credential_mana}"
+                                               FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"
+                                               TextWrapping="Wrap" Margin="2,8,0,0"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Downloads (moved here from the Monitor page) -->
+                        <Border Style="{StaticResource ModernCard}" Margin="0">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource x.downloads}" Style="{StaticResource HeaderText}"/>
+
+                                <StackPanel Margin="0,0,0,12">
+                                    <TextBlock Text="{DynamicResource x.local_download_folder}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBox x:Name="txtLocalFolder" Grid.Column="0" Style="{StaticResource ModernTextBox}"/>
+                                        <Button x:Name="btnBrowse" Grid.Column="2" Click="BtnBrowse_Click"
+                                                Style="{StaticResource SecondaryButton}" Padding="16,8"
+                                                Content="{DynamicResource x.browse}" ToolTip="{DynamicResource x.choose_the_download_folder}"/>
+                                    </Grid>
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,0,14">
+                                    <TextBlock Text="{DynamicResource x.check_interval}" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBox x:Name="txtInterval" Width="96" Text="30" Style="{StaticResource ModernTextBox}"
+                                                 ToolTip="{DynamicResource x.how_often_to_check_for_new_files_in_seconds}"/>
+                                        <TextBlock Text="{DynamicResource x.seconds}" Style="{StaticResource LabelText}" Margin="10,0,0,0"/>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <CheckBox x:Name="chkDeleteAfterDownload"
+                                          Content="{DynamicResource x.delete_files_from_the_server_after_download}"
+                                          FontSize="14"
+                                          ToolTip="{DynamicResource x.remove_files_from_server_after_successful_downlo}"/>
+                            </StackPanel>
+                        </Border>
+                    </ui:AutoGridPanel>
                 </ScrollViewer>
             </Grid>
 
@@ -595,12 +606,6 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- Page Header -->
-                <StackPanel Grid.Row="0" Margin="0,0,0,24">
-                    <TextBlock Text="Alerts &amp; Notifications" Style="{StaticResource PageTitle}"/>
-                    <TextBlock Text="Configure email notifications and alert schedules to stay informed about download activities" 
-                   Style="{StaticResource PageSubtitle}" TextWrapping="Wrap"/>
-                </StackPanel>
 
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                     <StackPanel MaxWidth="800">
@@ -609,11 +614,11 @@
                         <Border Style="{StaticResource ModernCard}">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                    <TextBlock Text="✉️" FontSize="18" VerticalAlignment="Center"/>
-                                    <TextBlock Text="Email Configuration" Style="{StaticResource HeaderText}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE715;" FontSize="18" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{DynamicResource x.email_configuration}" Style="{StaticResource HeaderText}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                                 </StackPanel>
 
-                                <TextBlock Text="Configure SMTP settings for sending email notifications" 
+                                <TextBlock Text="{DynamicResource x.configure_smtp_settings_for_sending_email_notifi}" 
                                Foreground="{DynamicResource SecondaryTextBrush}" FontSize="13" Margin="0,-8,0,8"/>
 
                                 <!-- SMTP Settings Grid -->
@@ -633,17 +638,17 @@
                                     </Grid.ColumnDefinitions>
 
                                     <!-- SMTP Host -->
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="SMTP Server:" Style="{StaticResource LabelText}" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource x.smtp_server}" Style="{StaticResource LabelText}" VerticalAlignment="Center"/>
                                     <TextBox x:Name="txtSmtpHost" Grid.Row="0" Grid.Column="1" 
                                  Style="{StaticResource ModernTextBox}" 
-                                 ToolTip="Enter your SMTP server address (e.g., smtp.gmail.com)"/>
+                                 ToolTip="{DynamicResource x.enter_your_smtp_server_address_e_g_smtp_gmail_co}"/>
 
                                     <!-- Port and SSL in same row -->
-                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Port / SSL:" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,12,0,0"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource x.port_ssl}" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,12,0,0"/>
                                     <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,12,0,0">
                                         <TextBox x:Name="txtSmtpPort" Text="587" Style="{StaticResource ModernTextBox}" Width="80"
-                                     ToolTip="Common ports: 25, 587 (TLS), 465 (SSL)"/>
-                                        <CheckBox x:Name="chkSmtpSsl" Content="Enable SSL/TLS" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                     ToolTip="{DynamicResource x.common_ports_25_587_tls_465_ssl}"/>
+                                        <CheckBox x:Name="chkSmtpSsl" Content="{DynamicResource x.enable_ssl_tls}" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                     </StackPanel>
 
                                     <!-- Credentials Section -->
@@ -660,27 +665,27 @@
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
 
-                                            <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="Authentication" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                                            <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="{DynamicResource x.authentication}" FontWeight="SemiBold" Margin="0,0,0,12"/>
 
-                                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Username:" Style="{StaticResource LabelText}" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource x.username_2}" Style="{StaticResource LabelText}" VerticalAlignment="Center"/>
                                             <TextBox x:Name="txtSmtpUser" Grid.Row="1" Grid.Column="1" Style="{StaticResource ModernTextBox}"/>
 
-                                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Password:" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,12,0,0"/>
+                                            <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource x.password_2}" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,12,0,0"/>
                                             <PasswordBox x:Name="txtSmtpPass" Grid.Row="2" Grid.Column="1" Style="{StaticResource ModernPasswordBox}" Margin="0,12,0,0"/>
                                         </Grid>
                                     </Border>
 
                                     <!-- From Address -->
-                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="From Address:" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,16,0,0"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource x.from_address}" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,16,0,0"/>
                                     <TextBox x:Name="txtEmailFrom" Grid.Row="3" Grid.Column="1" Style="{StaticResource ModernTextBox}" Margin="0,16,0,0"
-                                 ToolTip="Email address that will appear as sender"/>
+                                 ToolTip="{DynamicResource x.email_address_that_will_appear_as_sender}"/>
 
                                     <!-- Recipients Section -->
-                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Recipients:" Style="{StaticResource LabelText}" VerticalAlignment="Top" Margin="0,16,0,0"/>
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource x.recipients}" Style="{StaticResource LabelText}" VerticalAlignment="Top" Margin="0,16,0,0"/>
                                     <StackPanel Grid.Row="4" Grid.Column="1" Margin="0,16,0,0">
                                         <Border BorderBrush="{DynamicResource SecondaryBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8">
                                             <StackPanel>
-                                        <TextBlock Text="Email Recipients" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                        <TextBlock Text="{DynamicResource x.email_recipients}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4"/>
                                                 <ListBox x:Name="lstEmailRecipients" Height="80" BorderThickness="0" Background="Transparent"/>
                                             </StackPanel>
                                         </Border>
@@ -690,13 +695,13 @@
                                             <Button x:Name="btnAddRecipient" Click="BtnAddRecipient_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0">
                                                 <StackPanel Orientation="Horizontal">
                                                     <TextBlock Text="+" FontWeight="Bold" Margin="0,0,6,0"/>
-                                                    <TextBlock Text="Add"/>
+                                                    <TextBlock Text="{DynamicResource x.add}"/>
                                                 </StackPanel>
                                             </Button>
                                             <Button x:Name="btnRemoveRecipient" Click="BtnRemoveRecipient_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0">
                                                 <StackPanel Orientation="Horizontal">
                                                     <TextBlock Text="−" FontWeight="Bold" Margin="0,0,6,0"/>
-                                                    <TextBlock Text="Remove"/>
+                                                    <TextBlock Text="{DynamicResource x.remove}"/>
                                                 </StackPanel>
                                             </Button>
                                         </StackPanel>
@@ -706,15 +711,15 @@
                                     <StackPanel Grid.Row="5" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,20,0,0" HorizontalAlignment="Left">
                                         <Button x:Name="btnTestEmail" Click="BtnTestEmail_Click" Style="{StaticResource SecondaryButton}">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="📧" FontSize="14"/>
-                                                <TextBlock Text="Test Email Connection" Margin="6,0,0,0"/>
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE715;" FontSize="14"/>
+                                                <TextBlock Text="{DynamicResource x.test_email_connection}" Margin="6,0,0,0"/>
                                             </StackPanel>
                                         </Button>
 
                                         <Button x:Name="btnTestAlert" Click="BtnTestAlert_Click" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="🚨" FontSize="14"/>
-                                                <TextBlock Text="Send Test Alert" Margin="6,0,0,0"/>
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE7BA;" FontSize="14"/>
+                                                <TextBlock Text="{DynamicResource x.send_test_alert}" Margin="6,0,0,0"/>
                                             </StackPanel>
                                         </Button>
                                     </StackPanel>
@@ -727,15 +732,15 @@
                             <StackPanel>
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                        <TextBlock Text="⏰" FontSize="18" VerticalAlignment="Center"/>
-                                        <TextBlock Text="Alert Schedule" Style="{StaticResource HeaderText}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE823;" FontSize="18" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{DynamicResource x.alert_schedule}" Style="{StaticResource HeaderText}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                                     </StackPanel>
-                                    <TextBlock Text="Configure when to receive alert notifications" Style="{StaticResource LabelText}" Margin="0,4,0,0"/>
+                                    <TextBlock Text="{DynamicResource x.configure_when_to_receive_alert_notifications}" Style="{StaticResource LabelText}" Margin="0,4,0,0"/>
                                 </StackPanel>
 
                                 <!-- Master Toggle -->
                     <Border Background="{DynamicResource StatusInfoBackgroundBrush}" BorderBrush="{DynamicResource SuccessBrush}" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,16,0,0">
-                                    <CheckBox x:Name="chkAlertsEnabled" Content="Enable email alerts" FontSize="14" FontWeight="SemiBold"/>
+                                    <CheckBox x:Name="chkAlertsEnabled" Content="{DynamicResource x.enable_email_alerts}" FontSize="14" FontWeight="SemiBold"/>
                                 </Border>
 
                                 <Grid x:Name="pnlAlertScheduleContent">
@@ -750,18 +755,18 @@
 
                                     <!-- Schedule Mode Selection -->
                                     <StackPanel Grid.Row="1" Margin="0,20,0,0">
-                                        <TextBlock Text="Schedule Mode" Style="{StaticResource LabelText}" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                                        <TextBlock Text="{DynamicResource x.schedule_mode}" Style="{StaticResource LabelText}" FontWeight="SemiBold" Margin="0,0,0,12"/>
                                         
                                         <!-- Mode 1: 24/7 - ignores both days and hours -->
                                         <Border Background="{DynamicResource StatusInfoBackgroundBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2" CornerRadius="6" Padding="14" Margin="0,0,0,12">
                                             <StackPanel>
                                                 <CheckBox x:Name="chkAlertAlways" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource PrimaryTextBrush}">
                                                     <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="🌍" Margin="0,0,8,0" FontSize="16"/>
-                                                        <TextBlock Text="24/7 Mode — Always send alerts" VerticalAlignment="Center" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE774;" Margin="0,0,8,0" FontSize="16"/>
+                                                        <TextBlock Text="{DynamicResource x.24_7_mode_always_send_alerts}" VerticalAlignment="Center" Foreground="{DynamicResource PrimaryTextBrush}"/>
                                                     </StackPanel>
                                                 </CheckBox>
-                                                <TextBlock Text="Alerts will be sent every day, all hours. All schedule settings below are ignored." 
+                                                <TextBlock Text="{DynamicResource x.alerts_will_be_sent_every_day_all_hours_all_sche}" 
                                                            FontSize="11" Foreground="{DynamicResource PrimaryTextBrush}" Margin="28,6,0,0" TextWrapping="Wrap"/>
                                             </StackPanel>
                                         </Border>
@@ -771,11 +776,11 @@
                                             <StackPanel>
                                                 <CheckBox x:Name="chkAllDay" FontWeight="SemiBold" FontSize="14">
                                                     <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="📅" Margin="0,0,8,0" FontSize="16"/>
-                                                        <TextBlock Text="All Day Mode — Full day on selected days" VerticalAlignment="Center"/>
+                                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE787;" Margin="0,0,8,0" FontSize="16"/>
+                                                        <TextBlock Text="{DynamicResource x.all_day_mode_full_day_on_selected_days}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </CheckBox>
-                                                <TextBlock Text="Alerts sent throughout the entire day on selected days below. Work shift times are ignored." 
+                                                <TextBlock Text="{DynamicResource x.alerts_sent_throughout_the_entire_day_on_selecte}" 
                                                            FontSize="11" Foreground="{DynamicResource AccentBrush}" Margin="28,6,0,0" TextWrapping="Wrap"/>
                                             </StackPanel>
                                         </Border>
@@ -785,11 +790,11 @@
                                             <StackPanel>
                                                 <CheckBox x:Name="chkUseMultiShift" FontWeight="SemiBold" FontSize="14">
                                                     <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="⏱️" Margin="0,0,8,0" FontSize="16"/>
-                                                        <TextBlock Text="Custom Schedule — Use shift-based timing" VerticalAlignment="Center"/>
+                                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE81C;" Margin="0,0,8,0" FontSize="16"/>
+                                                        <TextBlock Text="{DynamicResource x.custom_schedule_use_shift_based_timing}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </CheckBox>
-                                                <TextBlock Text="Define specific work shifts and break periods. Alerts sent only during active shifts on selected days." 
+                                                <TextBlock Text="{DynamicResource x.define_specific_work_shifts_and_break_periods_al}" 
                                                            FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="28,6,0,0" TextWrapping="Wrap"/>
                                             </StackPanel>
                                         </Border>
@@ -797,16 +802,16 @@
 
                                     <!-- Days of week (hidden when 24/7 is enabled) -->
                                     <StackPanel Grid.Row="2" Margin="0,20,0,0" x:Name="pnlWeekdays">
-                                        <TextBlock Text="Active Days" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                        <TextBlock Text="{DynamicResource x.active_days}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
                                         <Border Background="{DynamicResource StatusInfoBackgroundBrush}" CornerRadius="4" Padding="16">
                                             <WrapPanel>
-                                                <CheckBox x:Name="chkMon" Content="Monday" MinWidth="110" Margin="0,0,12,8"/>
-                                                <CheckBox x:Name="chkTue" Content="Tuesday" MinWidth="110" Margin="0,0,12,8"/>
-                                                <CheckBox x:Name="chkWed" Content="Wednesday" MinWidth="110" Margin="0,0,12,8"/>
-                                                <CheckBox x:Name="chkThu" Content="Thursday" MinWidth="110" Margin="0,0,12,8"/>
-                                                <CheckBox x:Name="chkFri" Content="Friday" MinWidth="110" Margin="0,0,12,8"/>
-                                                <CheckBox x:Name="chkSat" Content="Saturday" MinWidth="110" Margin="0,0,12,8"/>
-                                                <CheckBox x:Name="chkSun" Content="Sunday" MinWidth="110" Margin="0,0,12,8"/>
+                                                <CheckBox x:Name="chkMon" Content="{DynamicResource x.monday}" MinWidth="110" Margin="0,0,12,8"/>
+                                                <CheckBox x:Name="chkTue" Content="{DynamicResource x.tuesday}" MinWidth="110" Margin="0,0,12,8"/>
+                                                <CheckBox x:Name="chkWed" Content="{DynamicResource x.wednesday}" MinWidth="110" Margin="0,0,12,8"/>
+                                                <CheckBox x:Name="chkThu" Content="{DynamicResource x.thursday}" MinWidth="110" Margin="0,0,12,8"/>
+                                                <CheckBox x:Name="chkFri" Content="{DynamicResource x.friday}" MinWidth="110" Margin="0,0,12,8"/>
+                                                <CheckBox x:Name="chkSat" Content="{DynamicResource x.saturday}" MinWidth="110" Margin="0,0,12,8"/>
+                                                <CheckBox x:Name="chkSun" Content="{DynamicResource x.sunday}" MinWidth="110" Margin="0,0,12,8"/>
                                             </WrapPanel>
                                         </Border>
                                     </StackPanel>
@@ -815,10 +820,10 @@
                                     <Border Grid.Row="3" x:Name="pnlShiftTables" Background="{DynamicResource StatusInfoBackgroundBrush}" CornerRadius="6" Padding="20" Margin="0,20,0,0">
                                         <StackPanel>
                                             <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                                <TextBlock Text="⏰" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                                <TextBlock Text="Shift Configuration" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE823;" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{DynamicResource x.shift_configuration}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
                                             </StackPanel>
-                                            <TextBlock Text="Configure work shifts and break periods. Use 24-hour format (HH:mm). Supports overnight shifts (e.g., 22:00-06:00)." 
+                                            <TextBlock Text="{DynamicResource x.configure_work_shifts_and_break_periods_use_24_h}" 
                                                        FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,16" TextWrapping="Wrap"/>
 
                                             <Grid>
@@ -832,9 +837,9 @@
                                                 <StackPanel Grid.Column="0">
                                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                                         <TextBlock Text="✓" FontSize="14" Foreground="{DynamicResource SuccessBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="Active Work Shifts" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="{DynamicResource x.active_work_shifts}" FontWeight="SemiBold"/>
                                                     </StackPanel>
-                                                        <TextBlock Text="Define when alerts should be active. Double-click to edit, press Tab to add new row." 
+                                                        <TextBlock Text="{DynamicResource x.define_when_alerts_should_be_active_double_click}" 
                                                                FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,8" TextWrapping="Wrap"/>
 
                                                     <DataGrid x:Name="dgWorkShifts" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True" 
@@ -842,12 +847,12 @@
                                                               VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                                                               RowEditEnding="DgWorkShifts_RowEditEnding">
                                                         <DataGrid.Columns>
-                                                            <DataGridTextColumn Header="Start Time" Binding="{Binding Start, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" Width="*">
+                                                            <DataGridTextColumn Header="{DynamicResource x.start_time}" Binding="{Binding Start, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" Width="*">
                                                                 <DataGridTextColumn.EditingElementStyle>
                                                                     <Style TargetType="TextBox" BasedOn="{StaticResource DataGridTextBoxEditingStyle}"/>
                                                                 </DataGridTextColumn.EditingElementStyle>
                                                             </DataGridTextColumn>
-                                                            <DataGridTextColumn Header="End Time" Binding="{Binding End, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" Width="*">
+                                                            <DataGridTextColumn Header="{DynamicResource x.end_time}" Binding="{Binding End, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" Width="*">
                                                                 <DataGridTextColumn.EditingElementStyle>
                                                                     <Style TargetType="TextBox" BasedOn="{StaticResource DataGridTextBoxEditingStyle}"/>
                                                                 </DataGridTextColumn.EditingElementStyle>
@@ -858,7 +863,7 @@
                                                     <Button x:Name="btnRemoveWorkShift" Click="BtnRemoveWorkShift_Click" Style="{StaticResource DangerButton}" Margin="0,8,0,0" HorizontalAlignment="Left">
                                                         <StackPanel Orientation="Horizontal">
                                                             <TextBlock Text="−" FontWeight="Bold" Margin="0,0,6,0"/>
-                                                            <TextBlock Text="Remove Selected"/>
+                                                            <TextBlock Text="{DynamicResource x.remove_selected}"/>
                                                         </StackPanel>
                                                     </Button>
                                                 </StackPanel>
@@ -866,10 +871,10 @@
                                                 <!-- Excluded Intervals DataGrid -->
                                                 <StackPanel Grid.Column="2">
                                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                                        <TextBlock Text="✗" FontSize="14" Foreground="{DynamicResource DangerBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="Break/Excluded Periods" FontWeight="SemiBold"/>
+                                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE8BB;" FontSize="14" Foreground="{DynamicResource DangerBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{DynamicResource x.break_excluded_periods}" FontWeight="SemiBold"/>
                                                     </StackPanel>
-                                                    <TextBlock Text="Times when alerts should be suppressed (lunch breaks, etc.). Double-click to edit." 
+                                                    <TextBlock Text="{DynamicResource x.times_when_alerts_should_be_suppressed_lunch_bre}" 
                                                                FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,8" TextWrapping="Wrap"/>
 
                                                     <DataGrid x:Name="dgExcluded" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True" 
@@ -877,12 +882,12 @@
                                                               VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                                                               RowEditEnding="DgExcluded_RowEditEnding">
                                                         <DataGrid.Columns>
-                                                            <DataGridTextColumn Header="Start Time" Binding="{Binding Start, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" Width="*">
+                                                            <DataGridTextColumn Header="{DynamicResource x.start_time}" Binding="{Binding Start, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" Width="*">
                                                                 <DataGridTextColumn.EditingElementStyle>
                                                                     <Style TargetType="TextBox" BasedOn="{StaticResource DataGridTextBoxEditingStyle}"/>
                                                                 </DataGridTextColumn.EditingElementStyle>
                                                             </DataGridTextColumn>
-                                                            <DataGridTextColumn Header="End Time" Binding="{Binding End, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" Width="*">
+                                                            <DataGridTextColumn Header="{DynamicResource x.end_time}" Binding="{Binding End, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" Width="*">
                                                                 <DataGridTextColumn.EditingElementStyle>
                                                                     <Style TargetType="TextBox" BasedOn="{StaticResource DataGridTextBoxEditingStyle}"/>
                                                                 </DataGridTextColumn.EditingElementStyle>
@@ -893,7 +898,7 @@
                                                     <Button x:Name="btnRemoveExcludedInterval" Click="BtnRemoveExcludedInterval_Click" Style="{StaticResource DangerButton}" Margin="0,8,0,0" HorizontalAlignment="Left">
                                                         <StackPanel Orientation="Horizontal">
                                                             <TextBlock Text="−" FontWeight="Bold" Margin="0,0,6,0"/>
-                                                            <TextBlock Text="Remove Selected"/>
+                                                            <TextBlock Text="{DynamicResource x.remove_selected}"/>
                                                         </StackPanel>
                                                     </Button>
                                                 </StackPanel>
@@ -902,11 +907,14 @@
                                             <!-- Example shifts -->
                                             <Border Background="{DynamicResource NavButtonActiveBackgroundBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,16,0,0">
                                                 <StackPanel>
-                                                    <TextBlock Text="💡 Examples:" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,6" Foreground="{DynamicResource PrimaryTextBrush}"/>
-                                                    <TextBlock Text="• Single shift: 08:00-17:00" FontSize="11" Margin="0,0,0,3" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                                                    <TextBlock Text="• Split shifts: 08:00-12:00, 13:00-17:00 (lunch handled by breaks)" FontSize="11" Margin="0,0,0,3" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                                                    <TextBlock Text="• Night shift: 22:00-06:00 (crosses midnight)" FontSize="11" Margin="0,0,0,3" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                                                    <TextBlock Text="• Break example: 12:00-13:00 (lunch hour)" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                                        <TextBlock Style="{StaticResource Icon}" Text="&#xEA80;" FontSize="13" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{DynamicResource x.examples}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{DynamicResource x.single_shift_08_00_17_00}" FontSize="11" Margin="0,0,0,3" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                                    <TextBlock Text="{DynamicResource x.split_shifts_08_00_12_00_13_00_17_00_lunch_handl}" FontSize="11" Margin="0,0,0,3" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                                    <TextBlock Text="{DynamicResource x.night_shift_22_00_06_00_crosses_midnight}" FontSize="11" Margin="0,0,0,3" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                                    <TextBlock Text="{DynamicResource x.break_example_12_00_13_00_lunch_hour}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"/>
                                                 </StackPanel>
                                             </Border>
                                         </StackPanel>
@@ -914,46 +922,46 @@
 
                                     <!-- Alert Threshold -->
                                     <StackPanel Grid.Row="4" Margin="0,20,0,0">
-                                        <TextBlock Text="Download Activity Alerts" Style="{StaticResource LabelText}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                        <TextBlock Text="{DynamicResource x.download_activity_alerts}" Style="{StaticResource LabelText}" FontWeight="SemiBold" Margin="0,0,0,8"/>
                                         <!-- Use theme brush so this panel respects dark/light themes -->
                                         <Border Background="{DynamicResource StatusInfoBackgroundBrush}" CornerRadius="4" Padding="16">
                                             <StackPanel>
-                                                <CheckBox x:Name="chkSendDownloadAlerts" Content="Send alerts when no files are downloaded" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                                                <CheckBox x:Name="chkSendDownloadAlerts" Content="{DynamicResource x.send_alerts_when_no_files_are_downloaded}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,12"/>
                                                 
                                                 <StackPanel x:Name="pnlDownloadAlertSettings" Margin="24,0,0,0">
                                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                                                        <TextBlock Text="Alert threshold:" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{DynamicResource x.alert_threshold}" VerticalAlignment="Center"/>
                                                         <TextBox x:Name="txtAlertThreshold" Text="15" Style="{StaticResource ModernTextBox}" Width="auto" MaxWidth="80" Margin="12,0,0,0"/>
-                                                        <TextBlock Text="minutes without activity" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                                        <TextBlock Text="{DynamicResource x.minutes_without_activity}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                                                     </StackPanel>
 
-                                                    <CheckBox x:Name="chkSendAlertsWhenNotMonitoring" Content="Send alerts even when monitoring is stopped" 
-                                                              ToolTip="When enabled, download alerts will continue even if monitoring is paused"/>
+                                                    <CheckBox x:Name="chkSendAlertsWhenNotMonitoring" Content="{DynamicResource x.send_alerts_even_when_monitoring_is_stopped}" 
+                                                              ToolTip="{DynamicResource x.when_enabled_download_alerts_will_continue_even}"/>
 
                                                     <!-- Editable alert email templates -->
-                                                    <TextBlock Text="Alert Email Subject:" Style="{StaticResource LabelText}" Margin="0,16,0,4"/>
-                                                    <TextBox x:Name="txtAlertEmailSubjectTemplate" Style="{StaticResource ModernTextBox}" ToolTip="Use placeholders: {threshold}, {status}, {host}, {remote}, {local}, {lastActivity}, {now}"/>
-                                                    <TextBlock Text="Subject supports placeholders: {threshold}, {status}, {host}, {remote}, {local}, {lastActivity}, {now}" FontSize="11" Foreground="#605E5C" Margin="4,6,0,8"/>
+                                                    <TextBlock Text="{DynamicResource x.alert_email_subject}" Style="{StaticResource LabelText}" Margin="0,16,0,4"/>
+                                                    <TextBox x:Name="txtAlertEmailSubjectTemplate" Style="{StaticResource ModernTextBox}" ToolTip="{DynamicResource x.use_placeholders_threshold_status_host_remote_lo}"/>
+                                                    <TextBlock Text="{DynamicResource x.subject_supports_placeholders_threshold_status_h}" FontSize="11" Foreground="#605E5C" Margin="4,6,0,8"/>
 
-                                                    <TextBlock Text="Alert Email Body:" Style="{StaticResource LabelText}" Margin="0,6,0,4"/>
-                                                    <TextBox x:Name="txtAlertEmailBodyTemplate" Style="{StaticResource ModernTextBox}" Height="180" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" ToolTip="Body supports placeholders as listed above."/>
+                                                    <TextBlock Text="{DynamicResource x.alert_email_body}" Style="{StaticResource LabelText}" Margin="0,6,0,4"/>
+                                                    <TextBox x:Name="txtAlertEmailBodyTemplate" Style="{StaticResource ModernTextBox}" Height="180" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" ToolTip="{DynamicResource x.body_supports_placeholders_as_listed_above}"/>
 
                                                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                                         <Button x:Name="btnPreviewAlertTemplate" Click="BtnPreviewAlertTemplate_Click" Style="{StaticResource SecondaryButton}">
                                                             <StackPanel Orientation="Horizontal">
-                                                                <TextBlock Text="🔍" Margin="0,0,6,0"/>
-                                                                <TextBlock Text="Preview"/>
+                                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" Margin="0,0,6,0"/>
+                                                                <TextBlock Text="{DynamicResource x.preview}"/>
                                                             </StackPanel>
                                                         </Button>
 
                                                         <Button x:Name="btnRestoreAlertTemplates" Click="BtnRestoreAlertTemplates_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0">
                                                             <StackPanel Orientation="Horizontal">
-                                                                <TextBlock Text="↻" Margin="0,0,6,0"/>
-                                                                <TextBlock Text="Restore Defaults"/>
+                                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE72C;" Margin="0,0,6,0"/>
+                                                                <TextBlock Text="{DynamicResource x.restore_defaults}"/>
                                                             </StackPanel>
                                                         </Button>
 
-                                        <TextBlock Text="Preview substitutes placeholders with current values." FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                        <TextBlock Text="{DynamicResource x.preview_substitutes_placeholders_with_current_va}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                                     </StackPanel>
                                                 </StackPanel>
                                             </StackPanel>
@@ -963,19 +971,22 @@
                                     <!-- Help Text -->
                                     <Border Grid.Row="5" Background="{DynamicResource StatusInfoBackgroundBrush}" BorderBrush="{DynamicResource WarningBrush}" BorderThickness="1" CornerRadius="6" Padding="16" Margin="0,24,0,0">
                                         <StackPanel>
-                                            <TextBlock Text="ℹ️ How Alert Schedules Work" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,12"/>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE946;" FontSize="15" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{DynamicResource x.how_alert_schedules_work}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+                                            </StackPanel>
                                             
 
-                                        <TextBlock Text="Schedule Modes:" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,6" Foreground="{DynamicResource PrimaryTextBrush}"/>
-                                            <TextBlock Text="• 24/7 Mode: Alerts sent continuously, ignoring all day/time settings" FontSize="11" Margin="0,0,0,3"/>
-                                            <TextBlock Text="• All Day Mode: Alerts sent throughout entire day on selected weekdays" FontSize="11" Margin="0,0,0,3"/>
-                                            <TextBlock Text="• Custom Schedule: Alerts only during defined work shifts on selected days" FontSize="11" Margin="0,0,0,12"/>
+                                        <TextBlock Text="{DynamicResource x.schedule_modes}" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,6" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                            <TextBlock Text="{DynamicResource x.24_7_mode_alerts_sent_continuously_ignoring_all}" FontSize="11" Margin="0,0,0,3"/>
+                                            <TextBlock Text="{DynamicResource x.all_day_mode_alerts_sent_throughout_entire_day_o}" FontSize="11" Margin="0,0,0,3"/>
+                                            <TextBlock Text="{DynamicResource x.custom_schedule_alerts_only_during_defined_work}" FontSize="11" Margin="0,0,0,12"/>
                                             
 
-                                            <TextBlock Text="Alert Types:" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,6"/>
-                                            <TextBlock Text="• Errors/Warnings: Sent immediately when they occur (respects schedule)" FontSize="11" Margin="0,0,0,3"/>
-                                            <TextBlock Text="• Info Summaries: Batched and sent at configured interval" FontSize="11" Margin="0,0,0,3"/>
-                                            <TextBlock Text="• Download Alerts: Triggered when no activity detected for threshold period" FontSize="11"/>
+                                            <TextBlock Text="{DynamicResource x.alert_types}" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,6"/>
+                                            <TextBlock Text="{DynamicResource x.errors_warnings_sent_immediately_when_they_occur}" FontSize="11" Margin="0,0,0,3"/>
+                                            <TextBlock Text="{DynamicResource x.info_summaries_batched_and_sent_at_configured_in}" FontSize="11" Margin="0,0,0,3"/>
+                                            <TextBlock Text="{DynamicResource x.download_alerts_triggered_when_no_activity_detec}" FontSize="11"/>
                                         </StackPanel>
                                     </Border>
                                 </Grid>
@@ -989,84 +1000,167 @@
             <!-- About Page -->
             <Grid x:Name="AboutPage" Visibility="Collapsed">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="500">
-                    <TextBlock Text="ℹ️" FontSize="48" HorizontalAlignment="Center" Margin="0,0,0,16"/>
-                    <TextBlock Text="About FTP Monitor" Style="{StaticResource PageTitle}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Version 1.0.0" FontSize="16" HorizontalAlignment="Center" Margin="0,0,0,20"/>
-                    <TextBlock Text="A powerful file monitoring and transfer application that helps you automatically download files from Linux FTP servers to your Windows machine." 
+                    <Image Source="pack://application:,,,/assets/logo.png" Width="112" Height="112" HorizontalAlignment="Center" Margin="0,0,0,16" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <TextBlock Text="{DynamicResource x.about_ftp_monitor}" Style="{StaticResource PageTitle}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{DynamicResource x.version_1_0_0}" FontSize="16" HorizontalAlignment="Center" Margin="0,0,0,20"/>
+                    <TextBlock Text="{DynamicResource x.a_powerful_file_monitoring_and_transfer_applicat}" 
                                Style="{StaticResource PageSubtitle}" HorizontalAlignment="Center" TextWrapping="Wrap"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
-                        <Button Content="📧 Support" Style="{StaticResource SecondaryButton}" Margin="0,0,10,0"/>
-                        <Button Content="🌐 Website" Style="{StaticResource SecondaryButton}"/>
+                        <Button Click="BtnDonate_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,10,0"
+                                ToolTip="{DynamicResource about.donate_tip}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xEB51;" Margin="0,0,8,0"/>
+                                <TextBlock Text="{DynamicResource about.donate}"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Click="BtnSourceCode_Click" Style="{StaticResource SecondaryButton}"
+                                ToolTip="{DynamicResource about.source_tip}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE943;" Margin="0,0,8,0"/>
+                                <TextBlock Text="{DynamicResource about.source}"/>
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
                 </StackPanel>
             </Grid>
 
-            <!-- Floating in-window sidebar was moved into the main content Grid to ensure it slides over content area -->
-            <Border x:Name="FloatingSidebar" Background="{DynamicResource SecondaryBackgroundBrush}" BorderBrush="{DynamicResource PrimaryBorderBrush}" BorderThickness="2"
-                    Width="260" VerticalAlignment="Stretch" HorizontalAlignment="Left" Visibility="Collapsed"
-                    RenderTransformOrigin="0.5,0.5" Panel.ZIndex="10" ClipToBounds="True"
-                    CornerRadius="16">
-                <Border.RenderTransform>
-                    <TranslateTransform X="-260" />
-                </Border.RenderTransform>
-                <StackPanel>
-                    <Border Background="{DynamicResource HeaderBackgroundBrush}" Padding="20" CornerRadius="16,16,0,0">
-                        <StackPanel>
-                            <TextBlock Text="FTP Monitor" FontSize="18" FontWeight="Bold" Foreground="White"/>
-                            <TextBlock Text="File Transfer Tool" FontSize="12" Foreground="#E1F5FE"/>
-                        </StackPanel>
-                    </Border>
-
-                    <StackPanel Margin="0,20,0,0">
-                        <Button x:Name="btnFloatingNavMonitor" Style="{StaticResource NavButtonActive}" Click="BtnNavMonitor_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="📡" FontSize="16" Margin="0,0,12,0"/>
-                                <TextBlock Text="Monitor" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button x:Name="btnFloatingNavAlerts" Style="{StaticResource NavButton}" Click="BtnNavAlerts_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="🔔" FontSize="16" Margin="0,0,12,0"/>
-                                <TextBlock Text="Alerts" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button x:Name="btnFloatingNavSettings" Style="{StaticResource NavButton}" Click="BtnNavSettings_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="⚙️" FontSize="16" Margin="0,0,12,0"/>
-                                <TextBlock Text="Settings" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button x:Name="btnFloatingNavAbout" Style="{StaticResource NavButton}" Click="BtnNavAbout_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="ℹ️" FontSize="16" Margin="0,0,12,0"/>
-                                <TextBlock Text="About" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-                    <!-- Bottom Status -->
-                    <StackPanel VerticalAlignment="Bottom" Margin="20" Background="{DynamicResource CardBackgroundBrush}"
-           Height="100">
-                        <Border CornerRadius="4" Padding="12" Background="{DynamicResource StatusInfoBackgroundBrush}">
-                            <StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                    <Ellipse x:Name="ellipseFloatingNavStatus" Width="8" Height="8" Fill="{DynamicResource InfoBrush}" 
-                         VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                    <TextBlock x:Name="txtFloatingNavStatus" Text="Ready" FontSize="12" FontWeight="SemiBold"/>
-                                </StackPanel>
-
-                                <TextBlock x:Name="txtFloatingNavFiles" Text="No files monitored" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0"/>
-                                <TextBlock x:Name="txtFloatingNavRemote" Text="Remote: 0 files" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,1,0,0"/>
-                                <TextBlock x:Name="txtFloatingNavErrors" Text="Errors: 0" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,1,0,0"/>
-                                <TextBlock x:Name="txtFloatingNavLastCheck" Text="Last: Never" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,1,0,0"/>
-                                <TextBlock x:Name="txtFloatingNavLastAlert" Text="Last alert: -" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,1,0,0"/>
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
         </Grid>
+        <!-- Mobile top bar: shown only when the window is too narrow for the docked sidebar -->
+        <Border x:Name="MobileTopBar" Grid.ColumnSpan="2" Height="56" VerticalAlignment="Top"
+                Visibility="Collapsed" Panel.ZIndex="20"
+                Background="{DynamicResource SecondaryBackgroundBrush}"
+                BorderBrush="{DynamicResource PrimaryBorderBrush}" BorderThickness="0,0,0,1">
+            <Grid Margin="8,0,16,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <Button x:Name="btnToggleSidebar" Grid.Column="0" Style="{StaticResource IconButton}"
+                        Click="BtnToggleSidebar_Click" ToolTip="{DynamicResource x.open_menu}" AutomationProperties.Name="Open menu">
+                    <TextBlock Style="{StaticResource Icon}" Text="&#xE700;" FontSize="18"/>
+                </Button>
+
+                <TextBlock x:Name="txtMobileTitle" Grid.Column="1" Text="{DynamicResource x.monitor}"
+                           FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
+
+                <Ellipse x:Name="ellipseMobileStatus" Grid.Column="2" Width="10" Height="10"
+                         Fill="{DynamicResource InfoBrush}" VerticalAlignment="Center"
+                         ToolTip="{DynamicResource x.monitor_status}"/>
+            </Grid>
+        </Border>
+
+        <!-- Scrim behind the open drawer: tapping it closes the drawer -->
+        <Border x:Name="DrawerScrim" Grid.ColumnSpan="2" Background="#73000000" Opacity="0"
+                Visibility="Collapsed" Panel.ZIndex="25"
+                MouseLeftButtonDown="DrawerScrim_MouseLeftButtonDown"/>
+
+        <!-- Navigation drawer for narrow windows: slides in from the left over the scrim -->
+        <Border x:Name="FloatingSidebar" Grid.ColumnSpan="2" Width="280"
+                HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                Background="{DynamicResource SecondaryBackgroundBrush}"
+                CornerRadius="0,16,16,0" Panel.ZIndex="30" Visibility="Collapsed">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="24" ShadowDepth="0" Opacity="0.35"/>
+            </Border.Effect>
+            <Border.RenderTransform>
+                <TranslateTransform X="-280"/>
+            </Border.RenderTransform>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Drawer header -->
+                <Border Grid.Row="0" Background="{DynamicResource HeaderBackgroundBrush}"
+                        CornerRadius="0,16,0,0" Padding="20,16,12,16">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{DynamicResource x.ftp_monitor}" FontSize="18" FontWeight="Bold"
+                                       Foreground="{DynamicResource InvertedTextBrush}"/>
+                            <TextBlock Text="{DynamicResource x.file_transfer_tool}" FontSize="12"
+                                       Foreground="{DynamicResource InvertedTextBrush}" Opacity="0.85"/>
+                        </StackPanel>
+
+                        <Button x:Name="btnCloseDrawer" Grid.Column="1" Style="{StaticResource HeaderIconButton}"
+                                Click="BtnCloseDrawer_Click" ToolTip="{DynamicResource x.close_menu}" AutomationProperties.Name="Close menu">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE8BB;" FontSize="16" Foreground="{DynamicResource InvertedTextBrush}"/>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- Drawer navigation -->
+                <StackPanel Grid.Row="1" Margin="0,16,0,0">
+                    <Button x:Name="btnFloatingNavMonitor" Style="{StaticResource NavButtonActive}" Click="BtnNavMonitor_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE9D9;" FontSize="16" Margin="0,0,12,0"/>
+                            <TextBlock Text="{DynamicResource x.monitor}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="btnFloatingNavConnection" Style="{StaticResource NavButton}" Click="BtnNavConnection_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE968;" FontSize="16" Margin="0,0,12,0"/>
+                            <TextBlock Text="{DynamicResource x.connection}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="btnFloatingNavAlerts" Style="{StaticResource NavButton}" Click="BtnNavAlerts_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xEA8F;" FontSize="16" Margin="0,0,12,0"/>
+                            <TextBlock Text="{DynamicResource x.alerts}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="btnFloatingNavSettings" Style="{StaticResource NavButton}" Click="BtnNavSettings_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE713;" FontSize="16" Margin="0,0,12,0"/>
+                            <TextBlock Text="{DynamicResource x.settings}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="btnFloatingNavAbout" Style="{StaticResource NavButton}" Click="BtnNavAbout_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE946;" FontSize="16" Margin="0,0,12,0"/>
+                            <TextBlock Text="{DynamicResource x.about}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <!-- Drawer status: pinned to the bottom, grows with its content -->
+                <Border Grid.Row="2" Margin="16" Padding="14" CornerRadius="10"
+                        Background="{DynamicResource StatusInfoBackgroundBrush}"
+                        BorderBrush="{DynamicResource PrimaryBorderBrush}" BorderThickness="1">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <Ellipse x:Name="ellipseFloatingNavStatus" Width="10" Height="10"
+                                     Fill="{DynamicResource InfoBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="txtFloatingNavStatus" Text="{DynamicResource x.ready}" FontSize="14" FontWeight="SemiBold"/>
+                        </StackPanel>
+
+                        <TextBlock x:Name="txtFloatingNavFiles" Text="{DynamicResource x.no_files_monitored}" FontSize="12"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"/>
+                        <TextBlock x:Name="txtFloatingNavRemote" Text="{DynamicResource x.remote_0_files}" FontSize="12"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0"/>
+                        <TextBlock x:Name="txtFloatingNavErrors" Text="{DynamicResource x.errors_0}" FontSize="12"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0"/>
+                        <TextBlock x:Name="txtFloatingNavLastCheck" Text="{DynamicResource x.last_never}" FontSize="12"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0"/>
+                        <TextBlock x:Name="txtFloatingNavLastAlert" Text="{DynamicResource x.last_alert}" FontSize="12"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
     </Grid>
 </Window>

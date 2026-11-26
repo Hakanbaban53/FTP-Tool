@@ -12,9 +12,9 @@
 
     <Color x:Key="PrimaryTextColor">#FFFFFF</Color>
     <Color x:Key="SecondaryTextColor">#C8C8C8</Color>
-    <Color x:Key="InvertedTextColor">#000000</Color>
+    <Color x:Key="InvertedTextColor">#FFFFFF</Color>
     <Color x:Key="AccentTextColor">#A9D6FF</Color>
-    <Color x:Key="DisabledForegroundColor">#999999</Color>
+    <Color x:Key="DisabledForegroundColor">#B0B0B0</Color>
 
     <Color x:Key="PrimaryBorderColor">#3F3F46</Color>
     <Color x:Key="SecondaryBorderColor">#444444</Color>

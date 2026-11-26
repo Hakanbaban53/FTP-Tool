@@ -30,7 +30,7 @@ namespace FTP_Tool
             }
             catch (Exception ex)
             {
-                Log($"Failed to load settings, using defaults: {ex.Message}", LogLevel.Warning);
+                Log(Loc.F("c.load_settings_failed", ex.Message), LogLevel.Warning);
                 _settings = new Models.AppSettings();
             }
 
@@ -41,7 +41,7 @@ namespace FTP_Tool
             }
             catch (Exception ex)
             {
-                Log($"Failed to initialize logging service: {ex.Message}", LogLevel.Warning);
+                Log(Loc.F("c.logging_init_failed", ex.Message), LogLevel.Warning);
             }
 
             // Apply FTP options and forward ftp logging
@@ -52,7 +52,7 @@ namespace FTP_Tool
             }
             catch (Exception ex)
             {
-                Log($"Failed to apply FTP options: {ex.Message}", LogLevel.Warning);
+                Log(Loc.F("c.ftp_options_failed", ex.Message), LogLevel.Warning);
             }
 
             // Populate common UI fields from settings
@@ -100,7 +100,7 @@ namespace FTP_Tool
 
                 txtMaxLogLines.Text = _settings.MaxLogLines.ToString();
             }
-            catch (Exception ex) { Log($"UI field population failed: {ex.Message}", LogLevel.Warning); }
+            catch (Exception ex) { Log(Loc.F("c.ui_fields_failed", ex.Message), LogLevel.Warning); }
 
             // Apply theme from settings (before UI fully shown)
             try
@@ -126,7 +126,7 @@ namespace FTP_Tool
                 }
                 catch (Exception ex) { Log($"cmbTheme selection failed: {ex.Message}", LogLevel.Debug); }
             }
-            catch (Exception ex) { Log($"Theme apply failed: {ex.Message}", LogLevel.Warning); }
+            catch (Exception ex) { Log(Loc.F("c.theme_apply_failed", ex.Message), LogLevel.Warning); }
 
             // Load saved FTP password from credential store (best-effort)
             try
@@ -203,7 +203,7 @@ namespace FTP_Tool
                 }
                 dgExcluded.ItemsSource = _excludedIntervals;
             }
-            catch (Exception ex) { Log($"Alert/email UI load failed: {ex.Message}", LogLevel.Warning); }
+            catch (Exception ex) { Log(Loc.F("c.alert_ui_failed", ex.Message), LogLevel.Warning); }
 
             // Wire handlers ONCE per window instance — even if Loaded fires again
             // after a hide/show cycle.
@@ -211,7 +211,7 @@ namespace FTP_Tool
             {
                 _handlersWired = true;
                 try { WireUiHandlers(); }
-                catch (Exception ex) { Log($"WireUiHandlers failed: {ex.Message}", LogLevel.Warning); }
+                catch (Exception ex) { Log(Loc.F("c.wire_failed", ex.Message), LogLevel.Warning); }
             }
 
             // Final initialization steps
@@ -223,6 +223,9 @@ namespace FTP_Tool
                 ClearLogIfNeeded();
                 UpdateSidebarStatus(false);
                 UpdateSidebarStats();
+
+                InitLanguagePicker();
+                InitSetupChecklist();
 
                 // Start log flush timer
                 _logFlushTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(200) };
@@ -256,7 +259,7 @@ namespace FTP_Tool
                         BtnStart_Click(this, new RoutedEventArgs());
                     }
                 }
-                catch (Exception ex) { Log($"Failed to auto-start monitoring: {ex.Message}", LogLevel.Error); }
+                catch (Exception ex) { Log(Loc.F("c.autostart_monitor_failed", ex.Message), LogLevel.Error); }
 
                 // Handle startup args
                 try
@@ -268,7 +271,7 @@ namespace FTP_Tool
                 }
                 catch (Exception ex) { Log($"Startup arg handling failed: {ex.Message}", LogLevel.Debug); }
             }
-            catch (Exception ex) { Log($"Final init failed: {ex.Message}", LogLevel.Warning); }
+            catch (Exception ex) { Log(Loc.F("c.final_init_failed", ex.Message), LogLevel.Warning); }
         }
 
         /// <summary>
@@ -575,7 +578,7 @@ namespace FTP_Tool
             }
             catch (Exception ex)
             {
-                Log($"Shutdown cleanup failed: {ex.Message}", LogLevel.Error);
+                Log(Loc.F("c.shutdown_failed", ex.Message), LogLevel.Error);
             }
             finally
             {
@@ -654,7 +657,7 @@ namespace FTP_Tool
             }
             catch (Exception ex)
             {
-                Log($"Settings save on shutdown failed: {ex.Message}", LogLevel.Error);
+                Log(Loc.F("c.shutdown_save_failed", ex.Message), LogLevel.Error);
             }
 
             // Stop the log flush timer first so it does not race with the logging
@@ -702,7 +705,7 @@ namespace FTP_Tool
             }
             catch (Exception ex)
             {
-                Log($"EnableAutoStart failed: {ex.Message}", LogLevel.Warning);
+                Log(Loc.F("c.autostart_failed", ex.Message), LogLevel.Warning);
             }
         }
 
@@ -779,7 +782,7 @@ namespace FTP_Tool
                 {
                     if (!item.IsValid())
                     {
-                        MessageBox.Show("Invalid interval. Please use HH:mm format for start and end.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        MessageBox.Show(Loc.T("c.invalid_interval"), Loc.T("title.validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
                     if (string.IsNullOrWhiteSpace(item.Start) && string.IsNullOrWhiteSpace(item.End))
@@ -800,7 +803,7 @@ namespace FTP_Tool
                 {
                     if (!item.IsValid())
                     {
-                        MessageBox.Show("Invalid interval. Please use HH:mm format for start and end.", "Validation", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        MessageBox.Show(Loc.T("c.invalid_interval"), Loc.T("title.validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
                     if (string.IsNullOrWhiteSpace(item.Start) && string.IsNullOrWhiteSpace(item.End))

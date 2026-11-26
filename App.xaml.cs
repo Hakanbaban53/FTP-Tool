@@ -73,6 +73,13 @@ namespace FTP_Tool
 
             base.OnStartup(e);
 
+            // Choose the UI language before any window (and its DynamicResource lookups) exists.
+            var languageSettingsPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                AppDataFolderName,
+                "settings.json");
+            Loc.Apply(Loc.Resolve(Loc.ReadSavedLanguage(languageSettingsPath)));
+
             try
             {
                 _host = Host.CreateDefaultBuilder()

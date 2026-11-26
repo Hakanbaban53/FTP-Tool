@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>FTP_Tool</RootNamespace>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -24,6 +24,14 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
   </PropertyGroup>
 
+  <!-- The test project lives in a subfolder; keep its sources out of the app build. -->
+  <ItemGroup>
+    <Compile Remove="FTP-Tool.Tests\**" />
+    <EmbeddedResource Remove="FTP-Tool.Tests\**" />
+    <None Remove="FTP-Tool.Tests\**" />
+    <Page Remove="FTP-Tool.Tests\**" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="FluentFTP" Version="54.1.2" />
     <PackageReference Include="MailKit" Version="4.16.0" />
@@ -34,14 +42,19 @@
     <PackageReference Include="Serilog" Version="4.3.1" />
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
     <PackageReference Include="Serilog.Sinks.Async" Version="2.1.0" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
   </ItemGroup>
 
-  <!-- Include the existing icon.ico from project root but show it in the project under assets\icon.ico -->
+  <!-- icon.ico is embedded: the tray reads its small frame from it, and this also works for single-file publishes. -->
   <ItemGroup>
-    <None Include="icon.ico">
+    <EmbeddedResource Include="icon.ico" LogicalName="icon.ico">
       <Link>assets\icon.ico</Link>
-      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
-    </None>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <!-- App logo shown on the About page. -->
+  <ItemGroup>
+    <Resource Include="assets\logo.png" />
   </ItemGroup>
 
 </Project>

@@ -52,8 +52,15 @@ namespace FTP_Tool
 
         private readonly string _logFilePath;
 
-        // threshold width below which sidebar becomes floating
-        private const double SidebarCollapseWidth = 1000;
+        // Layout budget in DIPs. The docked sidebar is only shown when the window is wide
+        // enough for the sidebar AND the Monitor page's minimum content width; otherwise the
+        // sidebar becomes a drawer and the page gets the whole window.
+        private const double SidebarWidth = 260;             // SidebarColumn width (MainWindow.xaml)
+        private const double ContentMarginTotal = 40;        // ContentHost Margin="20" on both sides
+        private const double MonitorPageMinWidth = 800;      // hero: dot 30 + status text 260 + 3 buttons ~430 + padding 44 (+ gaps)
+        // 260 + 40 + 800 = 1100. Below this the drawer mode is used. The window's MinWidth (900)
+        // minus the narrow-mode margins (32) is 868, which still fits MonitorPageMinWidth.
+        private const double SidebarCollapseWidth = SidebarWidth + ContentMarginTotal + MonitorPageMinWidth;
 
         private LoggingService? _loggingService;
 
@@ -135,7 +142,7 @@ namespace FTP_Tool
             }
             catch (Exception ex)
             {
-                Log($"Failed to save SMTP credential: {ex.Message}", LogLevel.Warning);
+                Log(Loc.F("c.smtp_cred_failed", ex.Message), LogLevel.Warning);
             }
 
             _settings.EmailFrom = txtEmailFrom.Text.Trim();
@@ -183,18 +190,18 @@ namespace FTP_Tool
                 try
                 {
                     await svc.SendTestEmailAsync().ConfigureAwait(false);
-                    Log("Test email sent successfully.", LogLevel.Info);
-                    MessageBox.Show("Test email sent.", "Email", MessageBoxButton.OK, MessageBoxImage.Information);
+                    Log(Loc.T("c.test_email_ok"), LogLevel.Info);
+                    MessageBox.Show(Loc.T("c.test_email_sent_box"), Loc.T("title.email"), MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 catch (Exception ex)
                 {
-                    Log($"Sending test email failed: {ex.Message}", LogLevel.Error);
+                    Log(Loc.F("c.test_email_send_failed", ex.Message), LogLevel.Error);
                     throw;
                 }
             }
             catch (Exception ex)
             {
-                Log($"SendTestEmailAsync error: {ex.Message}", LogLevel.Error);
+                Log(Loc.F("c.test_email_error", ex.Message), LogLevel.Error);
                 throw;
             }
         }
@@ -207,13 +214,13 @@ namespace FTP_Tool
 
                 var svc = GetEmailService();
                 await svc.SendEmailAsync("FTP Monitor - Alert (test)", "This is a simulated alert from FTP Monitor (test). Please ignore.").ConfigureAwait(false);
-                Log("Test alert email sent.", LogLevel.Info);
-                MessageBox.Show("Test alert sent.", "Email", MessageBoxButton.OK, MessageBoxImage.Information);
+                Log(Loc.T("c.test_alert_ok"), LogLevel.Info);
+                MessageBox.Show(Loc.T("c.test_alert_sent_box"), Loc.T("title.email"), MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                Log($"Test alert failed: {ex.Message}", LogLevel.Error);
-                MessageBox.Show($"Failed to send test alert: {ex.Message}", "Email Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                Log(Loc.F("c.test_alert_failed", ex.Message), LogLevel.Error);
+                MessageBox.Show(Loc.F("c.test_alert_failed_box", ex.Message), Loc.T("title.email_error"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

@@ -1,6 +1,6 @@
 ﻿# FTP Monitor - Automated File Transfer Tool
 
-[![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square)](https://dotnet.microsoft.com/)
+[![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square)](https://dotnet.microsoft.com/)
 [![Windows](https://img.shields.io/badge/Platform-Windows-0078D4?style=flat-square)](https://www.microsoft.com/windows)
 [![License](https://img.shields.io/badge/License-GPL-green?style=flat-square)](LICENSE)
 
@@ -62,7 +62,7 @@ A powerful, user-friendly Windows desktop application for monitoring and automat
 ## 📋 Requirements
 
 - **Operating System**: Windows 10 or later
-- **.NET Runtime**: .NET 8.0 Desktop Runtime ([Download](https://dotnet.microsoft.com/download/dotnet/8.0))
+- **.NET Runtime**: .NET 10 Desktop Runtime ([Download](https://dotnet.microsoft.com/download/dotnet/10.0)), not needed for the self-contained build
 - **FTP Server**: Access to an FTP server (passive mode recommended)
 - **Email (Optional)**: SMTP server for email notifications
 
@@ -185,11 +185,11 @@ To run automatically at Windows startup:
 
 ## 🛠️ Technology Stack
 
-- **Framework**: .NET 8.0 (WPF)
-- **FTP Library**: FluentFTP 41.0.0
-- **Email**: MailKit 3.5.0
-- **Logging**: Serilog 3.0.1
-- **Dependency Injection**: Microsoft.Extensions.Hosting 8.0.0
+- **Framework**: .NET 10 (WPF)
+- **FTP Library**: FluentFTP 54.1.2
+- **Email**: MailKit 4.16.0
+- **Logging**: Serilog 4.3.1
+- **Dependency Injection**: Microsoft.Extensions.Hosting 10.0.8
 - **UI**: Windows Presentation Foundation (WPF) with custom styling
 
 ## 🐛 Troubleshooting
